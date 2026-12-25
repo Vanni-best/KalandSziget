@@ -10,11 +10,12 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 /* ===== Mentés ===== */
 const each = v => Object.fromEntries(IDS.map(k => [k, v]));
-const fresh = () => ({v: 2, stars: 0, solved: 0, lv: each(1), st: each(''), stickers: {}, pages: [], wear: {}, scenes: {}, gifts: 0, last: '', streak: 0, day: {d: '', n: 0, got: false}, weak: {}, slow: false});
+const fresh = () => ({v: 2, stars: 0, solved: 0, lv: each(1), st: each(''), stickers: {}, pages: [], wear: {}, scenes: {}, gifts: 0, last: '', streak: 0, day: {d: '', n: 0, got: false}, weak: {}, slow: false, easy: {}, c: 2});
 function tidy(p) {
   const f = fresh(), o = {...f, ...p, lv: {...f.lv, ...p.lv}, st: {...f.st, ...p.st}, day: {...f.day, ...p.day}};
   IDS.forEach(k => { o.lv[k] = clamp(Math.floor(Number(o.lv[k])) || 1, 1, L.LEVELS + 1); o.st[k] = String(o.st[k] || '').replace(/[^0-3]/g, '0').slice(0, L.LEVELS); });
-  ['stickers', 'wear', 'scenes', 'weak'].forEach(k => { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; }); if (!Array.isArray(o.pages)) o.pages = [];
+  ['stickers', 'wear', 'scenes', 'weak', 'easy'].forEach(k => { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; }); if (!Array.isArray(o.pages)) o.pages = [];
+  if (p.c !== 2) { IDS.forEach(k => { if (o.lv[k] <= 100) { o.lv[k] = 1; o.st[k] = ''; } }); o.weak = {}; o.c = 2; }   // új tananyag: az eleje most már a nulláról tanít, ezért onnan indul újra (csillag, matrica marad)
   o.stars = Math.max(0, Number(o.stars) || 0); return o;
 }
 function load() {
@@ -56,20 +57,28 @@ let view = 'home', toastT;
 function top() { $('starCounter').textContent = '⭐ ' + P.stars; const b = $('soundToggle'); b.textContent = A.on ? '🔊' : '🔇'; b.classList.toggle('off', !A.on); b.setAttribute('aria-pressed', String(A.on)); }
 function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
 function confetti(n = 40) { const c = $('confetti'), col = ['#ff7fa6', '#ffd45e', '#61d5a5', '#8879ea', '#88c7f6', '#ff9f6b']; c.innerHTML = Array.from({length: n}, () => `<i style="left:${rnd(100)}%;background:${any(col)};animation-delay:${Math.random() * .7}s"></i>`).join(''); setTimeout(() => { c.innerHTML = ''; }, 3400); }
-A.onstate = () => { top(); document.querySelectorAll('.audio').forEach(b => { b.classList.toggle('playing', A.busy); b.classList.toggle('muted', !A.on); const s = b.querySelector('span'); if (s) s.textContent = A.on ? '🔊' : '🔇'; if (A.busy) b.classList.remove('call'); }); };
+A.onstate = () => { top(); document.querySelectorAll('.audio').forEach(b => { b.classList.toggle('playing', A.busy); b.classList.toggle('muted', !A.on); const s = b.querySelector('span'); if (s) s.textContent = A.on ? '🔊' : '🔇'; if (A.busy) b.classList.remove('call'); }); if (!A.busy) document.querySelectorAll('.talk').forEach(x => x.classList.remove('talk')); };
 A.onblocked = () => document.querySelectorAll('.audio').forEach(b => b.classList.add('call'));
 const audioBtn = (big = '') => `<button class="audio ${big} ${A.on ? '' : 'muted'}" data-do="repeat" aria-label="Hallgasd meg!"><span>${A.on ? '🔊' : '🔇'}</span></button>`;
 const show = (v, html) => { view = v; scr.innerHTML = html; top(); window.scrollTo(0, 0); };
 /* A „Kezdjük el!” gomb felváltva viszi a gyereket: mindig a legkevésbé haladt téma jön. */
 const ORDER = ['letters', 'count', 'tales', 'math', 'words', 'treasure'];
-const nextTopic = () => ORDER.reduce((a, b) => P.lv[b] < P.lv[a] ? b : a);
+/* Előbb a betűk, aztán a szavak: a Szókirakó a teljes ábécé után nyílik ki. Matek csak már tanult számokkal,
+   a Kincsvadászat csak már végigjátszott szintekből jöhet. Visszaadja, melyik témát kell előbb játszani. */
+const ABC = L.ABC_END, NUM_END = 141;
+const need = (t, n) => t === 'words' ? (P.lv.letters <= ABC && P.lv.words < 2 ? 'letters' : '') : t === 'treasure' && P.lv.letters <= Math.min(n, ABC) ? 'letters' : (t === 'treasure' || t === 'math') && P.lv.count <= Math.min(n, NUM_END) ? 'count' : '';
+/* Amíg tart az ábécé, a betűk kétszer olyan gyakran jönnek, mint a többi téma. */
+const turn = t => t === 'letters' ? (P.lv.letters <= ABC ? P.lv.letters / 2 : P.lv.letters - ABC / 2) : t === 'words' ? P.lv.words + ABC / 2 : P.lv[t];
+const nextTopic = () => ORDER.filter(t => !need(t, clamp(P.lv[t], 1, L.LEVELS))).reduce((a, b) => turn(b) < turn(a) ? b : a);
+const known = () => P.lv.letters > 1 ? L.taught(P.lv.letters - 1).letters.length : 0;
+function lockTalk(t, n, b) { const by = need(t, n), c = Q(`.game-card[data-t="${by}"]`); shake(b); A.say(t === 'words' ? U.needWords : by === 'count' ? U.needCount : U.needLetters); if (c) { c.classList.add('look'); setTimeout(() => c.classList.remove('look'), 4000); c.scrollIntoView({behavior: 'smooth', block: 'center'}); } }
 
 /* ===== Kezdőlap ===== */
 function home() {
   A.stop(); play = null; const d = day(), t = nextTopic(), k = streak();
   show('home', `<section class="hero"><div><h1>Indulhat a <span>kaland?</span></h1><button class="primary" data-do="play" data-t="${t}" data-n="${clamp(P.lv[t], 1, L.LEVELS)}">▶ Kezdjük el!</button><span class="next-hint">${TP[t].emoji} ${TP[t].name} · ${clamp(P.lv[t], 1, L.LEVELS)}. szint</span></div><button class="hero-art" data-do="hello" aria-label="Rudi, a róka"><span class="halo"></span>${fox()}</button></section>
   <section class="today" aria-label="Mai küldetés"><b>Mai küldetés</b><span class="paws">${[0, 1, 2].map(i => `<span class="${i < d.n ? 'on' : ''}">🐾</span>`).join('')}<span class="${d.got ? 'on' : ''}">🎁</span></span>${k > 1 ? `<span class="streak">🔥 ${k} napja játszol</span>` : ''}</section>
-  <section class="game-grid">${IDS.map(id => { const g = TP[id], n = P.lv[id] - 1; return `<button class="game-card ${g.cls}" data-do="map" data-t="${id}"><span class="card-icon">${g.emoji}</span><span class="lvl">${n >= L.LEVELS ? '👑' : clamp(n + 1, 1, L.LEVELS) + '. szint'}</span><span><span class="card-title">${g.name}</span><span class="card-desc">${g.desc}</span><span class="bar" role="img" aria-label="${n} / 1000"><i style="width:${n / 10}%"></i></span></span></button>`; }).join('')}
+  <section class="game-grid">${IDS.map(id => { const g = TP[id], n = P.lv[id] - 1, lock = !n && need(id, 1); return `<button class="game-card ${g.cls} ${lock ? 'locked' : ''}" data-do="map" data-t="${id}"><span class="card-icon">${g.emoji}</span><span class="lvl">${lock ? '🔒' : n >= L.LEVELS ? '👑' : clamp(n + 1, 1, L.LEVELS) + '. szint'}</span><span><span class="card-title">${g.name}</span><span class="card-desc">${id === 'letters' && P.lv.letters <= ABC ? `${known()} / ${D.LETTERS.length} betű` : lock === 'letters' && id === 'words' ? 'Előbb a betűk! 🔤' : g.desc}</span><span class="bar" role="img" aria-label="${n} / 1000"><i style="width:${n / 10}%"></i></span></span></button>`; }).join('')}
   <button class="game-card card-album" data-do="album"><span class="card-icon">📒</span><span><span class="card-title">Matricaalbum${P.gifts ? `<span class="badge">🎁 ${P.gifts}</span>` : ''}</span><span class="card-desc">${owned()} / ${TOTAL} matrica</span></span><span class="mini">${ALL.filter(x => own(x.w)).slice(-5).map(x => `<span>${x.e}</span>`).join('')}</span></button></section>`);
 }
 
@@ -87,14 +96,21 @@ function map(t, u, quiet) {
 
 /* ===== Feladat ===== */
 let play = null, q = null, S = null;
-function start(t, n) { const size = L.level(t, n, 0); play = {t, n, qs: L.level(t, n, rnd(L.VARIANTS)).slice(), i: 0, miss: 0, redo: 0, exam: false, base: size.length}; remix(); go(); }
+function start(t, n) { const size = L.level(t, n, 0); play = {t, n, qs: L.level(t, n, rnd(L.VARIANTS)).slice(), i: 0, miss: 0, redo: 0, exam: false, base: size.filter(x => !L.FREE.has(x.k)).length, first: 0, easy: P.easy[t] === n && n >= P.lv[t]}; remix(); go(); }
 function exam(t, u) { play = {t, n: u * 20 + 1, u, qs: L.exam(t, u, rnd(600)), i: 0, miss: 0, redo: 0, exam: true}; go(); }
 /* Ha valami nehezen ment, egy ismétlő kérdést arra cserélünk a szinten belül. */
 function remix() {
   const w = Object.entries(P.weak).filter(([k, v]) => v > 0 && k.startsWith(play.t + ':')).map(([k]) => Number(k.split(':')[1])).filter(u => u < Math.floor((play.n - 1) / 20)); if (!w.length || play.t === 'treasure') return;
-  const u = any(w), pool = L.level(play.t, u * 20 + 1 + rnd(20), rnd(3)).filter(x => x.k !== 'lesson' && x.u === u && !play.qs.some(y => y.id === x.id)); if (pool.length) { const at = play.qs.findIndex(x => x.k !== 'lesson' && x.u < Math.floor((play.n - 1) / 20)); if (at >= 0) play.qs[at] = any(pool); }
+  const u = any(w), pool = L.level(play.t, u * 20 + 1 + rnd(20), rnd(3)).filter(x => !L.FREE.has(x.k) && x.u === u && !play.qs.some(y => y.id === x.id)); if (pool.length) { const at = play.qs.findIndex(x => !L.FREE.has(x.k) && x.u < Math.floor((play.n - 1) / 20)); if (at >= 0) play.qs[at] = any(pool); }
 }
-function go() { if (play.i >= play.qs.length) return play.exam ? examEnd() : win(); q = play.qs[play.i]; S = {bad: 0, done: false, sel: [], left: null, ok: 0, typed: '', tap: 0}; render(); A.preload(play.qs.slice(play.i + 1, play.i + 4).flatMap(L.clipsOf)); A.say(q.say); }
+function go() { if (play.i >= play.qs.length) return play.exam ? examEnd() : win(); q = play.qs[play.i]; if (play.easy || q.again) q = fewer(q); S = {bad: 0, done: false, sel: [], left: null, ok: 0, typed: '', tap: 0}; render(); if (q.k === 'trace') traceInit(); A.preload([q, ...play.qs.slice(play.i + 1, play.i + 4)].flatMap(L.clipsOf)); ask(); }
+/* Segítő mód: a jó válasz mellett csak egy másik marad. */
+function fewer(x) { if (x.k !== 'pick' || x.o.length < 3) return x; const w = any(x.o.filter((_, i) => i !== x.a)), o = x.o.filter((y, i) => i === x.a || y === w); return {...x, o, a: o.indexOf(x.o[x.a])}; }
+/* Elmondja a kérdést; aki nem tud olvasni, annak a válaszokat is sorban felolvassa, és mutatja, melyiknél tart. */
+function ask(force, before = []) {
+  const head = [...before, ...(before.length ? q.say.slice(q.sk === 'story' ? -1 : -2) : q.say)], extra = !before.length && L.reads(q, play.n) ? q.o.map(o => o.s) : [];
+  A.say([...head, ...extra], force, i => { const c = QA('.choice'); c.forEach((b, j) => b.classList.toggle('talk', j === i - head.length)); });
+}
 const longOpts = o => o.some(x => x.t && x.t.length > 11);
 
 const blank = s => esc(s).replace(/\?/g, '<u>?</u>');
@@ -106,7 +122,7 @@ function visual(v) {
   if (!v) return '';
   const T = {
     objs: () => `<div class="objects">${objs(v.e, v.n)}</div>`,
-    sum: () => `<div class="objects">${objs(v.e, v.a)}<span class="sign">+</span>${objs(v.e, v.b)}</div><div class="expr">${blank(v.s)}</div>`,
+    sum: () => `<div class="objects">${objs(v.e, v.a)}<span class="sign">+</span>${objs(v.e, v.b)}</div>${v.s ? `<div class="expr">${blank(v.s)}</div>` : ''}`,
     take: () => `<div class="objects">${objs(v.e, v.a, v.b)}</div><div class="expr">${blank(v.s)}</div>`,
     arr: () => `<div class="objects" style="flex-direction:column;gap:2px">${Array.from({length: v.a}, () => `<div>${objs(v.e, v.b)}</div>`).join('')}</div><div class="expr">${blank(v.s)}</div>`,
     frame: () => `<div class="objects frame">${Array.from({length: 10}, (_, i) => `<span class="cell ${i < v.n ? 'f' : ''}"></span>`).join('')}</div><div class="expr">${blank(v.s)}</div>`,
@@ -126,14 +142,16 @@ const face = o => o.t !== undefined ? esc(o.t) : o.e ? o.e : o.g ? `<span>${Arra
 const cls = o => o.t !== undefined ? (o.t.length > 3 ? 'w' : '') : o.e ? 'e' : o.g ? 'g' : '';
 const label = o => o.t !== undefined ? o.t : o.w || (o.g ? `${o.g[1]} darab` : o.c ? L.timeTxt(...o.c) : o.sh || o.col || 'kép');
 function body() {
-  if (q.k === 'lesson') return `<div class="letter"><span>${q.l[0].toUpperCase() + q.l.slice(1)}</span><span>${q.l}</span></div><div class="pic">${q.e}</div><div class="lesson-word">${esc(q.w).replace(q.l, `<b>${q.l}</b>`)}</div>`;
-  if (q.k === 'pick') { const n = q.o.length, long = longOpts(q.o); return `<div class="answers ${long ? 'long' : ''} n${n} ${q.o[0].c ? 'clocks' : ''}" style="--n:${n === 4 && q.o.some(o => o.t && o.t.length > 6) ? 2 : n}">${q.o.map((o, i) => `<div class="opt"><button class="choice ${cls(o)}" data-do="pick" data-i="${i}" aria-label="${esc(label(o))}">${face(o)}</button>${o.s && !q.bw && !/^(Igaz|Hamis)$/.test(o.t || '') ? `<button class="ear" data-do="ear" data-s="${esc(o.s)}" aria-label="Meghallgatom">🔈</button>` : ''}</div>`).join('')}</div>`; }
-  if (q.k === 'build') return `<div class="slots">${q.a.map((_, i) => `<button class="slot ${q.wide ? 'w' : ''}" data-do="undo" data-i="${i}" aria-label="${i + 1}. hely"></button>`).join('')}${q.dot ? '<span class="sign">.</span>' : ''}</div><div class="tray">${q.tiles.map((t, i) => `<button class="tile ${q.wide ? 'w' : ''}" data-do="tile" data-i="${i}">${esc(t)}</button>`).join('')}</div>`;
+  if (q.k === 'lesson') return q.w ? `<button class="letter" data-do="repeat"><span>${q.l[0].toUpperCase() + q.l.slice(1)}</span><span>${q.l}</span></button><div class="pic">${q.e}</div><div class="lesson-word">${esc(q.w).replace(q.l, `<b>${q.l}</b>`)}</div>` : `${/^\d+$/.test(q.l) ? `<button class="letter" data-do="repeat"><span>${q.l}</span></button>` : ''}${q.e ? `<div class="pic">${q.e}</div>` : ''}`;
+  if (q.k === 'trace') return `<div class="trace"><canvas id="trace" width="600" height="600" role="img" aria-label="${esc(q.ch)}"></canvas><span class="finger" id="finger" aria-hidden="true">👆</span></div>`;
+  if (q.k === 'tap') return '';
+  if (q.k === 'pick') { const n = q.o.length, long = longOpts(q.o); return `<div class="answers ${long ? 'long' : ''} n${n} ${q.o[0].c ? 'clocks' : ''}" style="--n:${n === 4 && q.o.some(o => o.t && o.t.length > 6) ? 2 : n}">${q.o.map((o, i) => `<div class="opt ${o.t && o.s && !long && !/^(Igaz|Hamis)$/.test(o.t) ? 'snd' : ''}"><button class="choice ${cls(o)}" data-do="pick" data-i="${i}" aria-label="${esc(label(o))}">${face(o)}</button>${o.s && !q.bw && !/^(Igaz|Hamis)$/.test(o.t || '') ? `<button class="ear" data-do="ear" data-s="${esc(o.s)}" aria-label="Meghallgatom">🔈</button>` : ''}</div>`).join('')}</div>`; }
+  if (q.k === 'build') return `<div class="slots">${q.a.map((_, i) => `<button class="slot ${q.wide ? 'w' : ''}" data-do="undo" data-i="${i}" data-g="${q.ghost ? esc(q.a[i]) : ''}" aria-label="${i + 1}. hely"></button>`).join('')}${q.dot ? '<span class="sign">.</span>' : ''}</div><div class="tray">${q.tiles.map((t, i) => `<button class="tile ${q.wide ? 'w' : ''}" data-do="tile" data-i="${i}">${esc(t)}</button>`).join('')}</div>`;
   if (q.k === 'pair') { S.r = q.p.map((_, i) => i).sort(() => Math.random() - .5); return `<div class="pairs">${q.p.map((p, i) => [[p[0], i, 0], [q.p[S.r[i]][1], S.r[i], 1]].map(([o, k, side]) => `<button class="pair ${cls(o)}" data-do="pair" data-k="${k}" data-side="${side}" aria-label="${esc(label(o))}">${face(o)}</button>`).join('')).join('')}</div>`; }
   return `<div class="entry" id="entry" aria-live="polite">?</div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => `<button class="key" data-do="key" data-n="${n}">${n}</button>`).join('')}<button class="key del" data-do="key" data-n="x" aria-label="Törlés">⌫</button><button class="key go" data-do="key" data-n="ok" aria-label="Kész">✔</button></div>`;
 }
 function render() {
-  const hearing = q.ear && !q.v || (q.v && q.v.t === 'ear');
+  const hearing = q.ear && !q.v || q.sk === 'blend' || (q.v && q.v.t === 'ear');
   show('play', `<section class="game-shell"><div class="game-head"><button class="back" data-do="quit" aria-label="Kilépés a szintből">✕</button><div class="progress"><div style="width:${play.i / play.qs.length * 100}%"></div></div><span class="chip">${play.exam ? '⏩' : TP[play.t].emoji + ' ' + play.n}</span></div>
   <section class="panel play"><h1 class="task-title">${q.again ? '🔁 ' : ''}${esc(q.h)}</h1><div class="audio-row">${audioBtn(hearing ? 'big' : '')}${q.help ? '<button class="secondary" data-do="help">🦊 Olvasd fel!</button>' : ''}</div>${visual(q.v)}${body()}<div class="foot" id="foot">${q.k === 'lesson' ? '<button class="primary green" data-do="next">Értem! ➜</button>' : ''}</div></section></section>`);
 }
@@ -144,19 +162,21 @@ function good() {
   const say = q.fin && q.sk !== 'pair' ? q.fin : [pr]; setTimeout(() => { if (S.done && view === 'play') A.say(!S.bad && Math.random() < .3 && q.fin ? [pr, ...say] : say); }, 420);
   const f = $('foot'); if (f && f.getBoundingClientRect().bottom > innerHeight) f.scrollIntoView({behavior: 'smooth', block: 'end'});
 }
-function wrong() {
+function wrong(o) {
   S.bad++; A.fx('bad');
-  if (S.bad === 1) { play.miss++; const k = `${q.topic || play.t}:${q.u}`; P.weak[k] = Math.min(4, (P.weak[k] || 0) + 1); save(); if (!play.exam && !q.again && play.redo < 3) { play.redo++; play.qs.push({...q, again: true}); } }
-  const hint = S.bad >= 2, m = any(D.RETRY); foot(hint ? '💡 Segítek!' : '💛 ' + m, true); const my = S; setTimeout(() => { if (my === S && !S.done) A.say(hint ? U.hint : m); }, 350); return hint;
+  if (S.bad === 1) { play.miss++; if (!q.again) play.first++; const k = `${q.topic || play.t}:${q.u}`; P.weak[k] = Math.min(4, (P.weak[k] || 0) + 1); save(); if (!play.exam && !q.again && play.redo < 3) { play.redo++; play.qs.push({...q, again: true}); } }
+  /* Nem elég annyi, hogy „nem jó”: megmondjuk, mire koppintott, és újra elhangzik a kérdés. */
+  const hint = S.bad >= (play.easy || (q.k === 'pick' && q.o.length === 2) ? 1 : 2), m = any(D.RETRY), name = o ? L.nameOf(q, o) : []; foot(hint ? '💡 Segítek!' : '💛 ' + m, true); const my = S; setTimeout(() => { if (my !== S || S.done) return; if (hint) A.say([...name, U.hint]); else if (name.length) ask(false, name); else A.say(m); }, 350); return hint;
 }
 const shake = b => { if (b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } };
 const Q = s => scr.querySelector(s), QA = s => [...scr.querySelectorAll(s)];
-function pick(b) { if (S.done || b.disabled) return; const i = Number(b.dataset.i); if (i === q.a) { b.classList.remove('hint'); b.classList.add('ok'); QA('.choice').forEach(x => { x.disabled = true; }); if (q.cut) toast('👏 ' + q.cut); good(); } else { b.classList.add('no'); b.disabled = true; shake(b); if (wrong()) Q(`.choice[data-i="${q.a}"]`).classList.add('hint'); } }
-function slots() { QA('.slot').forEach((s, i) => { const k = S.sel[i]; s.textContent = k === undefined ? '' : q.tiles[k]; s.classList.toggle('f', k !== undefined); }); QA('.tile').forEach((t, i) => { t.classList.toggle('used', S.sel.includes(i)); t.classList.remove('hint'); }); }
+function pick(b) { if (S.done || b.disabled) return; const i = Number(b.dataset.i); if (i === q.a) { b.classList.remove('hint'); b.classList.add('ok'); QA('.choice').forEach(x => { x.disabled = true; }); if (q.cut) toast('👏 ' + q.cut); good(); } else { b.classList.add('no'); b.disabled = true; shake(b); if (wrong(q.o[i])) Q(`.choice[data-i="${q.a}"]`).classList.add('hint'); } }
+function slots() { QA('.slot').forEach((s, i) => { const k = S.sel[i]; s.textContent = k === undefined ? '' : q.tiles[k]; s.classList.toggle('f', k !== undefined); s.classList.toggle('at', !!q.ghost && i === S.sel.length); }); QA('.tile').forEach((t, i) => { t.classList.toggle('used', S.sel.includes(i)); t.classList.remove('hint'); }); }
 function hintTile() { const need = q.a[S.sel.length], t = QA('.tile').find((x, i) => q.tiles[i] === need && !S.sel.includes(i)); if (t) t.classList.add('hint'); }
 function tile(b) {
   const i = Number(b.dataset.i); if (S.done || S.lock || S.sel.includes(i) || S.sel.length >= q.a.length) return;
-  S.sel.push(i); slots(); A.fx('place'); if (S.bad >= 2 && S.sel.length < q.a.length) hintTile();
+  if (q.ghost && q.tiles[i] !== q.a[S.sel.length]) { shake(b); wrong(); if (S.bad >= 2) hintTile(); return; }   // mintánál rögtön jelez, nem csak a végén
+  S.sel.push(i); slots(); A.fx('place'); const nm = L.tileClip(q, q.tiles[i]); if (nm && S.sel.length < q.a.length) A.say(nm); if (S.bad >= 2 && S.sel.length < q.a.length) hintTile();
   if (S.sel.length < q.a.length) return;
   if (S.sel.every((k, j) => q.tiles[k] === q.a[j])) { QA('.tile').forEach(x => { x.disabled = true; }); return good(); }
   const hint = wrong(); QA('.slot').forEach(shake); S.lock = true; const my = S;
@@ -172,25 +192,54 @@ function pair(b) {
 function key(k) { if (S.done) return; const e = $('entry'); if (S.ghost) { S.ghost = false; e.classList.remove('ghost'); }
   if (k === 'x') S.typed = S.typed.slice(0, -1); else if (k === 'ok') { if (!S.typed) return; if (Number(S.typed) === q.a) { good(); return; } shake(e); S.typed = ''; if (wrong()) { e.textContent = q.a; e.classList.add('ghost'); S.ghost = true; return; } } else if (S.typed.length < 4) { S.typed = (S.typed === '0' ? '' : S.typed) + k; A.fx('tap'); }
   e.textContent = S.typed || '?'; }
-function count(b) { if (b.classList.contains('hit') || b.classList.contains('gone')) return; S.tap++; b.classList.add('hit'); b.dataset.n = S.tap; if (S.tap <= 20) A.say(L.num(S.tap)); }
+function count(b) { if (b.classList.contains('hit') || b.classList.contains('gone')) return; S.tap++; b.classList.add('hit'); b.dataset.n = S.tap; if (q.k === 'tap' && S.tap === q.a) return good(); if (S.tap <= 20) A.say(L.num(S.tap)); }
+
+/* ===== Betű, szám átrajzolása ujjal =====
+   A jel halványan látszik, az ujj csak a jelen belül fest; ha a nagy része kész, magától befejeződik. */
+let ink = null;
+function traceInit() {
+  const c = $('trace'), W = c.width, x = c.getContext('2d', {willReadFrequently: true}), font = n => `900 ${n}px "Trebuchet MS", "Arial Rounded MT Bold", Nunito, system-ui, sans-serif`; let fs = 560, m;
+  do { fs -= 20; x.font = font(fs); m = x.measureText(q.ch); } while (fs > 120 && (m.width > W * .86 || m.actualBoundingBoxAscent + m.actualBoundingBoxDescent > W * .86));
+  x.fillStyle = '#d9d5f7'; x.fillText(q.ch, (W - m.width) / 2, (W + m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  const px = x.getImageData(0, 0, W, W).data, dots = []; for (let j = 6; j < W; j += 12) for (let i = 6; i < W; i += 12) if (px[(j * W + i) * 4 + 3] > 128) dots.push([i, j]);
+  ink = {c, x, dots, n: dots.length, last: null, my: S}; const f = $('finger'), [a, b] = dots[0] || [300, 300]; f.style.left = a / W * 100 + '%'; f.style.top = b / W * 100 + '%';
+  const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * W]; };
+  c.onpointerdown = e => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (er) {} ink.last = null; f.hidden = true; stroke(at(e)); };
+  c.onpointermove = e => { if (e.buttons || e.pressure || e.pointerType === 'touch') stroke(at(e)); };
+  c.onpointerup = c.onpointercancel = () => { if (ink) ink.last = null; };
+  setTimeout(() => { if (ink && ink.my === S && !S.done) foot('', false, '<button class="secondary" data-do="next">➜</button>'); }, 15000);   // ha valakinek nem megy, akkor sem akad el
+}
+function stroke(p) {
+  if (!ink || S.done || ink.my !== S) return; const {x, last} = ink, a = last || p, R = 46; x.globalCompositeOperation = 'source-atop'; x.strokeStyle = '#7a6be0'; x.lineWidth = R * 2; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(p[0] + .01, p[1]); x.stroke(); ink.last = p;
+  const dx = p[0] - a[0], dy = p[1] - a[1], q2 = dx * dx + dy * dy || 1; ink.dots = ink.dots.filter(([i, j]) => { const t = clamp(((i - a[0]) * dx + (j - a[1]) * dy) / q2, 0, 1); return Math.hypot(i - a[0] - t * dx, j - a[1] - t * dy) > R; });
+  if (ink.dots.length <= ink.n * .14) { x.fillStyle = '#49bf8a'; x.fillRect(0, 0, 600, 600); ink.c.classList.add('ok'); good(); }
+}
 
 /* ===== Szint vége ===== */
 let bag = null;
 function win() {
   const {t, n, miss} = play, st = miss === 0 ? 3 : miss <= 2 ? 2 : 1, old = Number(P.st[t][n - 1] || 0), first = n >= P.lv[t], u = Math.floor((n - 1) / 20), unitEnd = first && n % 20 === 0;
+  if (first && !play.easy && play.first >= 2 && play.first * 2 >= play.base) return again(t, n);
+  if (P.easy[t]) delete P.easy[t];
   let a = P.st[t]; if (a.length < n) a = a.padEnd(n, '0'); P.st[t] = a.slice(0, n - 1) + Math.max(st, old) + a.slice(n);
   if (first) P.lv[t] = n + 1; P.stars += st;
   if (P.last !== today()) { P.streak = P.last === today(-1) ? P.streak + 1 : 1; P.last = today(); }
   const d = day(); d.n++; let g = first ? (n % 5 === 0 ? 3 : 1) : st === 3 && old < 3 ? 1 : 0, daily = false; if (d.n >= 3 && !d.got) { d.got = true; daily = true; g += 2; }
-  P.gifts += g; save(); bag = {g, sure: unitEnd ? 1 : 0};
-  show('win', `<section class="game-shell"><div class="panel"><div class="win-stars" aria-label="${st} csillag">${[1, 2, 3].map(i => `<span class="${i <= st ? 'on' : ''}" style="animation-delay:${i * .25}s">⭐</span>`).join('')}</div><h1 class="win-title">${st === 3 ? 'Tökéletes!' : st === 2 ? 'Nagyszerű!' : 'Megcsináltad!'}</h1>${daily ? '<p class="feedback">🐾 Kész a mai küldetés!</p>' : ''}${unitEnd ? `<p class="feedback">${n === L.LEVELS ? '👑 Te vagy a sziget bajnoka!' : '🏁 Végigértél: ' + TP[t].units[u][0]}</p>` : ''}
+  const abc = first && t === 'letters' && n === ABC; P.gifts += g; save(); bag = {g, sure: unitEnd ? 1 : 0};
+  show('win', `<section class="game-shell"><div class="panel"><div class="win-stars" aria-label="${st} csillag">${[1, 2, 3].map(i => `<span class="${i <= st ? 'on' : ''}" style="animation-delay:${i * .25}s">⭐</span>`).join('')}</div><h1 class="win-title">${st === 3 ? 'Tökéletes!' : st === 2 ? 'Nagyszerű!' : 'Megcsináltad!'}</h1>${abc ? '<p class="feedback">🔤 Minden betűt ismersz! Kinyílt a Szókirakó! 🧸</p>' : ''}${daily ? '<p class="feedback">🐾 Kész a mai küldetés!</p>' : ''}${unitEnd ? `<p class="feedback">${n === L.LEVELS ? '👑 Te vagy a sziget bajnoka!' : '🏁 Végigértél: ' + TP[t].units[u][0]}</p>` : ''}
   <div class="gifts" id="gifts">${Array.from({length: g}, (_, i) => `<button class="giftbox" data-do="gift" style="animation-delay:${i * .13}s" aria-label="Ajándékdoboz">🎁</button>`).join('')}</div>
   <div class="foot" id="after">${g ? '' : after()}</div></div></section>`);
-  if (st > 1) confetti(st === 3 ? 60 : 30); A.fx('win'); [1, 2, 3].slice(0, st).forEach(i => setTimeout(() => A.fx('star', .3), i * 250 + 150));
-  const talk = [n === L.LEVELS && first ? U.topicDone : unitEnd ? U.unitDone : st === 3 ? U.perfect : U.levelDone, daily ? U.daily : '', g === 1 ? U.chest : g === 3 ? U.chests : '']; setTimeout(() => { if (view === 'win' && !(bag && bag.touched)) A.say(talk); }, 1500);
+  if (abc) confetti(90); else if (st > 1) confetti(st === 3 ? 60 : 30); A.fx('win'); [1, 2, 3].slice(0, st).forEach(i => setTimeout(() => A.fx('star', .3), i * 250 + 150));
+  const talk = [abc ? U.abcDone : n === L.LEVELS && first ? U.topicDone : unitEnd ? U.unitDone : st === 3 ? U.perfect : U.levelDone, daily ? U.daily : '', g === 1 ? U.chest : g === 3 ? U.chests : '']; setTimeout(() => { if (view === 'win' && !(bag && bag.touched)) A.say(talk); }, 1500);
+}
+/* A feladatok legalább fele elsőre nem ment: nem megyünk tovább, hanem könnyítve újra. */
+function again(t, n) {
+  P.easy[t] = n; P.stars++; save(); bag = null; A.fx('page');
+  show('again', `<section class="game-shell"><div class="panel"><div class="again-fox">${fox()}</div><h1 class="win-title">Még egyszer, segítek!</h1><div class="foot"><button class="primary green" data-do="play" data-t="${t}" data-n="${n}">🔁 Gyerünk! ➜</button><button class="secondary" data-do="map" data-t="${t}">🗺️ Térkép</button></div></div></section>`);
+  setTimeout(() => { if (view === 'again') A.say(U.again); }, 500);
 }
 function after() {
-  const t = nextTopic(), {t: ct, n} = play, more = n < L.LEVELS;
+  const t = nextTopic(), {t: ct, n} = play, more = n < L.LEVELS && !need(ct, n + 1);
   return `<button class="primary green" data-do="play" data-t="${t}" data-n="${clamp(P.lv[t], 1, L.LEVELS)}">${TP[t].emoji} Tovább! ➜</button><div class="modes" style="margin:8px 0 0">${more && t !== ct ? `<button class="secondary" data-do="play" data-t="${ct}" data-n="${n + 1}">${TP[ct].emoji} ${n + 1}. szint</button>` : ''}<button class="secondary" data-do="map" data-t="${ct}">🗺️ Térkép</button><button class="secondary" data-do="album">📒 Album</button></div>`;
 }
 /* Doboznyitás: a győzelemnél és az albumban is ez fut. */
@@ -252,7 +301,7 @@ function parent() {
   <p>${weak.length ? 'Ezt érdemes még gyakorolni: <b>' + weak.join(', ') + '</b>. A játék magától is visszahozza.' : 'A hibázott feladatokat a játék később magától visszahozza.'}</p>
   <div class="row"><span>🔊 Hang</span><button class="pbtn" data-do="testsound">Hang kipróbálása</button></div><p id="soundInfo" hidden></p>
   <div class="row"><label for="slow">🐢 Lassabb beszéd</label><input type="checkbox" id="slow" ${P.slow ? 'checked' : ''}></div>
-  <div class="row"><span>⏩ Kezdő szint</span><span><select id="lvT" aria-label="Téma">${IDS.map(t => `<option value="${t}">${TP[t].name}</option>`).join('')}</select> <input type="number" id="lvN" min="1" max="1000" value="${clamp(P.lv.count, 1, 1000)}" aria-label="Szint"> <button class="pbtn" data-do="setlevel">Beállítás</button></span></div>
+  <div class="row"><span>⏩ Kezdő szint</span><span><select id="lvT" aria-label="Téma">${IDS.map(t => `<option value="${t}">${TP[t].name}</option>`).join('')}</select> <input type="number" id="lvN" min="1" max="1000" value="${clamp(P.lv.count, 1, 1000)}" aria-label="Szint"> <button class="pbtn" data-do="setlevel">Beállítás</button></span></div><p>Az 1. szint a nulláról tanít: egyetlen betűt vagy számot sem kell hozzá ismerni. A Betűerdő 1–160. szintje az ábécé, a 161.-től jönnek a szótagok és az olvasás. A Szókirakó csak az ábécé után nyílik ki. Ha a gyerek már minden betűt ismer, állítsd a Betűerdőt a 161. szintre.</p>
   <div class="row"><span>✈️ Játék internet nélkül</span><button class="pbtn" data-do="offline" id="off">Hangok letöltése</button></div>
   <div class="row"><span>💾 Haladás</span><span><button class="pbtn" data-do="export">Mentés fájlba</button> <button class="pbtn" data-do="import">Betöltés</button></span></div>
   <button class="pbtn danger" data-do="reset">Haladás törlése</button><p>A haladás csak ezen az eszközön, ebben a böngészőben tárolódik. Telefoncsere előtt mentsd fájlba. Nincs reklám, fiók vagy követés.</p></section>`;
@@ -266,8 +315,8 @@ function importP() { const f = document.createElement('input'); f.type = 'file';
 
 /* ===== Kattintások ===== */
 const DO = {
-  home, hello: () => A.say(P.solved ? U.welcome : U.hello, true), map: b => map(b.dataset.t), unit: b => map(mapAt.t, Number(b.dataset.u)), locked: b => { shake(b); A.say(U.locked); }, play: b => start(b.dataset.t, Number(b.dataset.n)), jump: b => exam(b.dataset.t, Number(b.dataset.u)), quit: () => map(play.t, Math.floor((Math.min(play.n, L.LEVELS) - 1) / 20), true),
-  mute: () => { A.toggle(); if (A.on) A.say(U.soundOn); toast(A.on ? '🔊 Hang bekapcsolva' : '🔇 Hang kikapcsolva'); }, repeat: () => A.say(q.say, true), help: () => A.say(q.help, true), ear: b => A.say(b.dataset.s, true),
+  home, hello: () => A.say(P.solved ? U.welcome : U.hello, true), map: b => { const t = b.dataset.t; if (P.lv[t] < 2 && need(t, 1)) lockTalk(t, 1, b); else map(t); }, unit: b => map(mapAt.t, Number(b.dataset.u)), locked: b => { shake(b); A.say(U.locked); }, play: b => { const t = b.dataset.t, n = Number(b.dataset.n); if (need(t, n)) lockTalk(t, n, b); else start(t, n); }, jump: b => { const t = b.dataset.t, u = Number(b.dataset.u); if (need(t, u * 20)) lockTalk(t, u * 20, b); else exam(t, u); }, quit: () => map(play.t, Math.floor((Math.min(play.n, L.LEVELS) - 1) / 20), true),
+  mute: () => { A.toggle(); if (A.on) A.say(U.soundOn); toast(A.on ? '🔊 Hang bekapcsolva' : '🔇 Hang kikapcsolva'); }, repeat: () => ask(true), help: () => A.say(q.help, true), ear: b => A.say(b.dataset.s, true),
   pick, tile, undo, pair, key: b => key(b.dataset.n), count, next: () => { A.fx('whoosh', .25); play.i++; go(); }, gift,
   album: () => album(tab, true), tab: b => album(Number(b.dataset.i)), sticker: b => { const w = b.dataset.w; A.say(own(w) ? w : U.missing); }, scene: () => sceneView(), setscene: b => sceneView(Number(b.dataset.i), false), scenelock: b => { shake(b); toast(`🔒 Ehhez ${SCENES[b.dataset.i].at} matrica kell.`); A.say(U.missing); }, put: b => put(b.dataset.w), big: () => edit('big'), small: () => edit('small'), flip: () => edit('flip'), bin: () => edit('bin'), closet: () => closet(true),
   wear: b => { const i = Number(b.dataset.i), s = WEAR[i][1]; if (P.wear[s] === i && !b.dataset.close) delete P.wear[s]; else P.wear[s] = i; save(); A.fx('shiny'); if (b.dataset.close) closeModal(); if (view === 'closet') closet(false); }, wearlock: b => { shake(b); toast(`🔒 Töltsd meg ezt az oldalt: ${ALBUM[b.dataset.i].icon} ${ALBUM[b.dataset.i].name}`); },
@@ -283,5 +332,5 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 A.rate = P.slow ? .82 : 1; A.preloadFx(['good', 'bad', 'tap', 'place', 'pair', 'win', 'gift', 'star', 'whoosh', 'shiny', 'page']);
 home();
 /* Az automatikus végigjátszó teszthez (tools/play.py), a játékhoz nem kell. */
-window.__kaland = {get P() { return P; }, get q() { return q; }, get S() { return S; }, get play() { return play; }, get view() { return view; }, start, exam, map, home, album, set: p => { P = tidy({...P, ...p}); save(); }};
+window.__kaland = {need, nextTopic, get P() { return P; }, get q() { return q; }, get S() { return S; }, get play() { return play; }, get view() { return view; }, start, exam, map, home, album, set: p => { P = tidy({...P, ...p}); save(); }};
 })();

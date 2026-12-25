@@ -1,7 +1,7 @@
 /* Offline mód. Az oldal: előbb hálózat (friss verzió), ha nincs net, a mentett példány.
    A hangok: előbb a mentett példány – ezek sosem változnak. */
-const SHELL = 'kaland-sziget-shell-v3', SOUND = 'kaland-sziget-hang-v1';
-const FILES = ['./', './index.html', './css/style.css', './js/data.js', './js/levels.js', './js/audio.js', './js/fox.js', './js/app.js', './manifest.webmanifest', './icons/fox.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const SHELL = 'kaland-sziget-shell-v4', SOUND = 'kaland-sziget-hang-v1';
+const FILES = ['./', './index.html', './css/style.css?v=4', './js/data.js?v=4', './js/levels.js?v=4', './js/audio.js?v=4', './js/fox.js?v=4', './js/app.js?v=4', './manifest.webmanifest', './icons/fox.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('kaland-sziget-') && k !== SHELL && k !== SOUND).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

@@ -46,6 +46,7 @@ button:disabled{cursor:default}
 .card-count{background:#fff1cf}.card-math{background:#e1dffe}.card-letters{background:#dff3ff}.card-words{background:#ffe1e9}.card-tales{background:#ffe8d6}.card-treasure{background:#e0f6d9}
 .card-album{grid-column:1/-1;background:#f3e8ff;min-height:0;flex-direction:row;align-items:center;gap:18px;justify-content:flex-start}
 .card-album .mini{margin-left:auto;display:flex;gap:4px;font-size:34px}.badge{background:#ec4a6a;color:#fff;border-radius:20px;padding:3px 10px;font-size:14px;margin-left:8px}
+.game-card.locked{filter:saturate(.35);opacity:.72}.game-card.look{animation:pulse .8s infinite;outline:5px solid #6fdcae}
 /* Térkép */
 .game-shell{max-width:780px;margin:auto}
 .game-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
@@ -93,6 +94,7 @@ button:disabled{cursor:default}
 .choice .sw{width:74px;height:74px;border-radius:50%;border:4px solid #cfd8e4;display:block}
 .choice.ok{background:#d3f6e2;border-color:#49bf8a}.choice.no{background:#ffe7e8;border-color:#f0a4aa;opacity:.45}.choice.hint{outline:5px solid #6fdcae;outline-offset:2px;animation:pulse 1.1s infinite}
 .ear{position:absolute;right:7px;top:7px;width:44px;height:44px;border-radius:14px;border:0;background:#e9e5ff;font-size:19px}.long .ear{top:50%;transform:translateY(-50%);right:10px}
+.snd .choice{padding-top:54px;min-height:112px}.snd .ear{right:50%;transform:translateX(50%);top:9px}
 .shake{animation:shake .4s}
 .slots{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:4px 0 16px;min-height:70px}
 .slot{height:66px;min-width:54px;padding:0 10px;display:grid;place-items:center;border:0;border-bottom:5px solid #b5b5e8;color:#4b3da8;font-size:34px;font-weight:900;background:#f4f3ff;border-radius:13px}.slot.f{background:#e4dcff;border-bottom-color:#8d7bea}.slot.w{font-size:24px}.slot.hint{animation:pulse 1s infinite}
@@ -102,7 +104,11 @@ button:disabled{cursor:default}
 .keypad{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;width:100%;max-width:470px}.key{min-height:64px;border:3px solid #d5dfe8;border-bottom-width:7px;border-radius:17px;background:#fff;font-size:29px;font-weight:900}.key.go{background:#61d5a5;border-color:#34af80;grid-column:span 3}.key.del{grid-column:span 2}
 .entry{min-width:130px;min-height:76px;border-radius:19px;background:#f1edff;border:3px dashed #a99cf0;font-size:46px;font-weight:900;display:grid;place-items:center;margin:0 0 14px;padding:0 18px}.entry.ghost{color:#8d84bd}
 .foot{margin-top:auto;padding-top:14px;width:100%;min-height:96px;display:grid;place-items:center;gap:8px}.feedback{font-size:21px;font-weight:900;color:#1c7a57}.feedback.retry{color:#b84457}.foot .primary{width:min(100%,370px)}
-.letter{display:flex;gap:26px;justify-content:center;align-items:baseline;font-size:clamp(100px,24vw,170px);line-height:1.1;font-weight:900;color:#6a59d1}.letter span:last-child{color:#d95a70}
+.letter{border:0;background:none;width:100%;padding:0;display:flex;gap:26px;justify-content:center;align-items:baseline;font-size:clamp(100px,24vw,170px);line-height:1.1;font-weight:900;color:#6a59d1}.letter span+span{color:#d95a70}
+.trace{position:relative;width:min(78vw,48vh,360px);aspect-ratio:1;margin:0 auto}.trace canvas{width:100%;height:100%;display:block;touch-action:none;background:#fbfdfd;border:3px dashed #cfc8f3;border-radius:28px;cursor:crosshair}.trace canvas.ok{border:3px solid #49bf8a;animation:pop .3s}
+.finger{position:absolute;font-size:46px;line-height:1;pointer-events:none;transform:translate(-30%,0);animation:bob 1.2s infinite}
+.slot[data-g]:not([data-g=""]):empty:before{content:attr(data-g);opacity:.32}.slot.at{outline:4px solid #8879ea;outline-offset:2px}
+.choice.talk{border-color:#8879ea;background:#efecff;transform:scale(1.05)}.again-fox{max-width:210px;margin:auto}
 .lesson-word{font-size:34px;letter-spacing:1px}.lesson-word b{color:#d95a70}
 /* Győzelem, ajándékok */
 .win-title{font-size:clamp(28px,6vw,46px);letter-spacing:-1px;margin:4px 0 6px}.win-stars{font-size:clamp(50px,13vw,78px);display:flex;justify-content:center;gap:8px;margin:4px 0 12px}.win-stars span{filter:grayscale(1);opacity:.25}.win-stars .on{filter:none;opacity:1;animation:star .5s backwards}

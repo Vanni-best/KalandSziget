@@ -67,12 +67,13 @@ async function sayOne(text, my) {
   }
   return await deviceVoice(text) ? 'ok' : 'error';
 }
-/* Mondatok egymás után. force: a hangszóró gomb némítás után is visszakapcsol. */
-A.say = async function (list, force) {
+/* Mondatok egymás után. force: a hangszóró gomb némítás után is visszakapcsol. each(i): az i. mondat kezdődik. */
+A.say = async function (list, force, each) {
   A.stop(); if (force && !A.on) { A.on = true; A.onstate(); } if (!A.on) return false;
   const my = token, L = [].concat(list).filter(Boolean); L.forEach(t => load(file(t)).catch(() => {}));
   A.busy = true; A.onstate(); let ok = true;
-  for (const t of L) {
+  for (const [i, t] of L.entries()) {
+    if (each) each(i);
     const r = await sayOne(t, my); if (my !== token) return false;
     if (r === 'ok') A.played++; else { ok = false; A.failed++; if (r === 'blocked') { ready = false; A.onblocked(); break; } }
   }

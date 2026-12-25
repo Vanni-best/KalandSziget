@@ -65,6 +65,13 @@ const CONF = {};
 const far = o => x => x !== o && x.w !== o.w && !(CONF[o.w] && CONF[o.w].has(x.w));
 const RUDE = /fos|fas|szar|szop|pöc|kúr|kur|kak|pis|fasz|pic|gec|buz|bug|hug|seg|csöc|bas|bász|pin|her|mel|far|tök|cic/;
 
+/* ===== Mit tanult már a gyerek? =====
+   Aki még egy betűt sem ismer, annak előbb MEGMUTATJUK, és csak utána kérdezzük.
+   Minden új betű, számjegy és forma egy leckével érkezik az egység megadott helyén (AT),
+   a feladatok pedig csak olyat kérhetnek, ami az adott szintig már szerepelt leckében. */
+const AT = (u, k) => u === 0 && k > 1 ? [0, 1, 5, 10, 15].slice(0, k) : {1: [0], 2: [0, 8], 3: [0, 6, 12], 5: [0, 4, 8, 12, 16]}[k];
+const taught = (units, n) => { const u = Math.floor((n - 1) / PER_UNIT), pos = (n - 1) % PER_UNIT, out = []; units.forEach((x, i) => { if (x[3] && i <= u) x[3].nw.forEach((l, k) => { if (i < u || AT(i, x[3].nw.length)[k] <= pos) out.push(l); }); }); return out; };
+
 /* ===== Feladatépítők ===== */
 const oKey = o => o.t !== undefined ? 't' + o.t : o.e !== undefined ? 'e' + o.e : o.g ? 'g' + o.g : o.c ? 'c' + o.c : o.sh ? 's' + o.sh : 'k' + o.col;
 function pick(r, q, right, wrong, n, fixed) {
@@ -91,13 +98,15 @@ const ans = (r, c, q, n, lo, hi) => c.kp && r.ch(c.kp) ? {k: 'key', ...q, a: n} 
 const grow = (lo, hi, p) => Math.max(Math.min(hi, lo + 2), Math.round(lo + (hi - lo) * (.45 + .55 * p)));
 
 /* ===== SZÁMORSZÁG ===== */
-const cnt = (lo, hi) => (r, c) => { const [w, e] = r.pick(D.COUNTABLE), n = r.int(lo, grow(lo, hi, c.p)), h = `Hány ${w} van a képen?`; return {...ans(r, c, {h, say: [h], v: {t: 'objs', e, n}, fin: [num(n)]}, n, 1, hi + 1), sk: 'cnt'}; };
-const hearN = (lo, hi, st = 1) => (r, c) => { const n = Math.round(r.int(lo, grow(lo, hi, c.p)) / st) * st || st; const key = c.kp && r.ch(c.kp); const h = key ? 'Írd be a számot, amit hallasz!' : 'Melyik számot hallod?'; const q = {h, say: [h, num(n)], ear: 1, sk: 'hearN'}; return key ? {k: 'key', ...q, a: n} : pick(r, q, T(n), st > 1 ? r.shuffle([n - st, n + st, n + 2 * st, n - 2 * st, n + 5 * st, n - 5 * st].filter(x => x > 0 && x <= Math.max(hi, 5 * st))).map(x => T(x)) : nearNums(r, n, 0, hi), c.opts); };
-const grp = (lo, hi) => (r, c) => { const [, e] = r.pick(D.COUNTABLE), n = r.int(lo, grow(lo, hi, c.p)); return pick(r, {h: `Melyik képen van ${n}?`, say: ['Melyik képen van ennyi?', num(n)], sk: 'grp'}, {g: [e, n]}, r.shuffle([n - 1, n + 1, n + 2, n - 2, n + 3].filter(x => x > 0 && x <= 12)).map(x => ({g: [e, x]})), 3); };
-const most = (lo, hi) => (r, c) => { const [, e] = r.pick(D.COUNTABLE), big = r.ch(.6), ns = r.sample(Array.from({length: Math.min(12, hi) - lo + 1}, (_, i) => lo + i), 3), a = big ? Math.max(...ns) : Math.min(...ns), h = big ? 'Hol van a legtöbb?' : 'Hol van a legkevesebb?'; return pick(r, {h, say: [h], sk: 'most'}, {g: [e, a]}, ns.map(x => ({g: [e, x]})), 3); };
+const top = (c, hi) => Math.min(hi, c.max);                    // csak már tanult számjegy lehet a válasz
+const few = c => Math.min(3, c.opts);
+const cnt = (lo, hi) => (r, c) => { const H = top(c, hi), l = Math.min(lo, H), [w, e] = r.pick(D.COUNTABLE), n = r.int(l, Math.min(H, grow(l, H, c.p))), h = `Hány ${w} van a képen?`; return {...ans(r, c, {h, say: [h], v: {t: 'objs', e, n}, fin: [num(n)]}, n, 1, c.max > 10 ? hi + 1 : Math.max(2, H)), sk: 'cnt'}; };
+const hearN = (lo0, hi0, st = 1) => (r, c) => { const hi = st > 1 ? hi0 : top(c, hi0), lo = Math.min(lo0, hi), n = Math.round(r.int(lo, Math.min(hi, grow(lo, hi, c.p))) / st) * st || st; const key = c.kp && r.ch(c.kp); const h = key ? 'Írd be a számot, amit hallasz!' : 'Melyik számot hallod?'; const q = {h, say: [h, num(n)], ear: 1, sk: 'hearN'}; return key ? {k: 'key', ...q, a: n} : pick(r, q, T(n), st > 1 ? r.shuffle([n - st, n + st, n + 2 * st, n - 2 * st, n + 5 * st, n - 5 * st].filter(x => x > 0 && x <= Math.max(hi, 5 * st))).map(x => T(x)) : nearNums(r, n, c.max > 10 ? 0 : 1, Math.max(2, hi)), c.opts); };
+const grp = (lo0, hi0) => (r, c) => { const hi = Math.min(hi0, Math.max(2, c.max)), lo = Math.min(lo0, hi), [, e] = r.pick(D.COUNTABLE), n = r.int(lo, Math.min(hi, grow(lo, hi, c.p))); return pick(r, {h: `Melyik képen van ${n}?`, say: ['Melyik képen van ennyi?', num(n)], sk: 'grp'}, {g: [e, n]}, (c.n <= 40 ? r.shuffle([n + 2, n - 2, n + 3]) : r.shuffle([n - 1, n + 1, n + 2, n - 2, n + 3])).filter(x => x > 0 && x <= 12).map(x => ({g: [e, x]})), few(c)); };
+const most = (lo, hi) => (r, c) => { const [, e] = r.pick(D.COUNTABLE), big = r.ch(.6), ns = (() => { const all = Array.from({length: Math.min(12, hi) - lo + 1}, (_, i) => lo + i); for (let g = 0; ; g++) { const x = r.sample(all, few(c)), y = x.slice().sort((p, q) => p - q); if (c.n > 60 || g > 60 || y.every((v, i) => !i || v - y[i - 1] > 1)) return x; } })(), a = big ? Math.max(...ns) : Math.min(...ns), h = big ? 'Hol van a legtöbb?' : 'Hol van a legkevesebb?'; return pick(r, {h, say: [h], sk: 'most'}, {g: [e, a]}, ns.map(x => ({g: [e, x]})), few(c)); };
 const maxN = (lo, hi) => (r, c) => { const big = r.ch(.55), set = new Set(); while (set.size < c.opts) set.add(r.int(lo, hi)); const ns = [...set], a = big ? Math.max(...ns) : Math.min(...ns), h = big ? 'Melyik a legnagyobb szám?' : 'Melyik a legkisebb szám?'; return pick(r, {h, say: [h], fin: [num(a)], sk: 'maxN'}, T(a), ns.map(x => T(x)), c.opts); };
-const nextN = (lo, hi) => (r, c) => { const n = r.int(lo, hi - 1), after = r.ch(.6), a = after ? n + 1 : n, m = after ? n : n + 1, h = after ? 'Melyik szám jön ez után?' : 'Melyik szám van ez előtt?'; return ans(r, c, {h, say: [h, num(m)], v: {t: 'seq', a: after ? [m, '?'] : ['?', m]}, fin: [num(a)], sk: 'nextN'}, a, 0, hi + 2); };
-const between = (lo, hi) => (r, c) => { const n = r.int(lo + 1, hi - 1), h = 'Melyik szám hiányzik a sorból?'; return ans(r, c, {h, say: [h], v: {t: 'seq', a: [n - 1, '?', n + 1]}, fin: [num(n)], sk: 'between'}, n, 0, hi + 2); };
+const nextN = (lo, hi0) => (r, c) => { const hi = top(c, hi0), n = r.int(lo, hi - 1), after = r.ch(.6), a = after ? n + 1 : n, m = after ? n : n + 1, h = after ? 'Melyik szám jön ez után?' : 'Melyik szám van ez előtt?'; return ans(r, c, {h, say: [h, num(m)], v: {t: 'seq', a: after ? [m, '?'] : ['?', m]}, fin: [num(a)], sk: 'nextN'}, a, c.max > 10 ? 0 : 1, c.max > 10 ? hi + 2 : hi); };
+const between = (lo, hi0) => (r, c) => { const hi = top(c, hi0), n = r.int(lo + 1, hi - 1), h = 'Melyik szám hiányzik a sorból?'; return ans(r, c, {h, say: [h], v: {t: 'seq', a: [n - 1, '?', n + 1]}, fin: [num(n)], sk: 'between'}, n, c.max > 10 ? 0 : 1, c.max > 10 ? hi + 2 : hi); };
 const miss = (st, lo, hi, L = 4) => (r, c) => { const s0 = st > 1 ? r.int(Math.ceil(lo / st), Math.max(Math.ceil(lo / st), Math.floor((hi - st * (L - 1)) / st))) * st : r.int(lo, Math.max(lo, hi - L + 1)), a = Array.from({length: L}, (_, i) => s0 + i * st), i = c.p < .4 ? L - 1 : r.int(1, L - 1), n = a[i], h = 'Melyik szám hiányzik a sorból?'; a[i] = '?'; const q = {h, say: [h], v: {t: 'seq', a}, fin: [num(n)], sk: 'miss' + st}; return c.kp && r.ch(c.kp) ? {k: 'key', ...q, a: n} : pick(r, q, T(n), r.shuffle([n + 1, n - 1, n + st, n + 2, n + 2 * st, n + 3, n - 3, n + 4, n + 5, n - 5].filter(x => x > 0 && !a.includes(x))).map(x => T(x)), c.opts); };
 const ord = (k, lo, hi) => (r, c) => { const desc = c.p > .4 && r.ch(.35), set = new Set(); while (set.size < k) set.add(r.int(lo, hi)); const a = [...set].sort((x, y) => desc ? y - x : x - y).map(String), h = desc ? 'Rakd sorba! A legnagyobbal kezdd!' : 'Rakd sorba! A legkisebbel kezdd!'; let tl = r.shuffle(a); if (tl.join() === a.join()) tl = a.slice().reverse(); return {k: 'build', h, say: [h], tiles: tl, a, sep: ' ', wide: 1, sk: 'ord'}; };
 const cmp = (lo, hi) => (r, c) => { const a = r.int(lo, hi), b = r.ch(.15) ? a : r.ch(.5) ? Math.min(hi, Math.max(lo, a + r.pick([-2, -1, 1, 2, 10, -10]))) : r.int(lo, hi), s = a < b ? '<' : a > b ? '>' : '=', h = 'Kisebb, nagyobb, vagy egyenlő?'; return {...pick(r, {h, say: [h], v: {t: 'expr', s: `${a} ? ${b}`}, sk: 'cmp'}, T(s), [], 3, [T('<'), T('='), T('>')])}; };
@@ -109,20 +118,32 @@ const timeTxt = (h, m) => { const nx = h % 12 + 1; return m === 0 ? numA(h) + ' 
 const clock = ms => (r, c) => { const h0 = r.int(1, 12), m = r.pick(ms), t = timeTxt(h0, m), others = []; for (let g = 0; g < 30; g++) others.push([r.int(1, 12), r.pick(ms)]); if (ms.length > 1) others.unshift([h0, r.pick(ms)], [h0 % 12 + 1, m]); if (r.ch(.5)) { const h = 'Mennyi az idő?'; return pick(r, {h, say: [h], v: {t: 'clock', h: h0, m}, fin: [t], sk: 'clock'}, Ts(t), others.map(x => Ts(timeTxt(...x))), 3); } return pick(r, {h: `Melyik óra mutatja: ${t}?`, say: ['Melyik óra mutatja ezt az időt?', t], sk: 'clock2'}, {c: [h0, m]}, others.map(x => ({c: x})), 3); };
 const coins = (set, k, max) => (r, c) => { let a; do { a = Array.from({length: r.int(2, k)}, () => r.pick(set)); } while (a.reduce((x, y) => x + y) > max); a.sort((x, y) => y - x); const s = a.reduce((x, y) => x + y), st = Math.min(...set), h = 'Hány forint van itt?'; const q = {h, say: [h], v: {t: 'coins', a}, fin: [num(s)], sk: 'coins'}; return pick(r, q, T(s), r.shuffle([s + st, s - st, s + 2 * st, s + 10, s - 10, s + 3 * st].filter(x => x > 0)).map(x => T(x)), c.opts); };
 const SHAPES = {kör: ['kört', 0], négyzet: ['négyzetet', 4], háromszög: ['háromszöget', 3], téglalap: ['téglalapot', 4], hatszög: ['hatszöget', 6], ötszög: ['ötszöget', 5]};
-const shape = k => (r, c) => { const ks = Object.keys(SHAPES).slice(0, k); if (c.p > .3 && r.ch(.45)) { const s = r.pick(ks.slice(1)), h = 'Hány sarka van?'; return pick(r, {h, say: [h], v: {t: 'shape', s, col: r.int(0, 5)}, fin: [num(SHAPES[s][1])], sk: 'corner'}, T(SHAPES[s][1]), r.shuffle([2, 3, 4, 5, 6, 7]).map(x => T(x)), c.opts); } const s = r.pick(ks), h = `Keresd meg a ${SHAPES[s][0]}!`; return pick(r, {h, say: [h], sk: 'shape'}, {sh: s, col: r.int(0, 5)}, r.shuffle(ks).map(x => ({sh: x, col: r.int(0, 5)})), c.opts); };
-const pattern = L => (r, c) => { const [A, B, C] = r.sample(D.COUNTABLE.map(x => x[1]), 3), m = r.pick(c.p < .4 ? [[A, B]] : [[A, B], [A, A, B], [A, B, B], [A, B, C]]), a = Array.from({length: L}, (_, i) => m[i % m.length]), n = m[L % m.length], h = 'Mi jön ezután a sorban?'; return pick(r, {h, say: [h], v: {t: 'seq', a: [...a, '?']}, sk: 'pattern'}, {e: n}, [A, B, C, ...r.sample(D.COUNTABLE.map(x => x[1]), 4)].map(e => ({e})), 3); };
-const pairN = (lo, hi) => (r, c) => { const ns = r.sample(Array.from({length: hi - lo + 1}, (_, i) => lo + i), Math.min(4, hi - lo + 1)), h = 'Keresd meg a párokat!'; return {k: 'pair', h, say: [h], p: ns.map(n => [T(n, num(n)), {g: [r.pick(D.COUNTABLE)[1], n]}]), sk: 'pairN'}; };
+const shape = k => (r, c) => { const all = Object.keys(SHAPES).slice(0, k), ks = c.shapes ? all.filter(x => c.shapes.includes(x)) : all; if (c.u >= 8 && c.p > .3 && r.ch(.45)) { const s = r.pick(ks.slice(1)), h = 'Hány sarka van?'; return pick(r, {h, say: [h], v: {t: 'shape', s, col: r.int(0, 5)}, fin: [num(SHAPES[s][1])], sk: 'corner'}, T(SHAPES[s][1]), r.shuffle([2, 3, 4, 5, 6, 7]).map(x => T(x)), c.opts); } const s = r.pick(ks), h = `Keresd meg a ${SHAPES[s][0]}!`; return pick(r, {h, say: [h], sk: 'shape'}, {sh: s, col: r.int(0, 5)}, r.shuffle(Object.keys(SHAPES).slice(0, Math.max(3, k))).map(x => ({sh: x, col: r.int(0, 5)})), c.opts); };
+const pattern = L => (r, c) => { const [A, B, C] = r.sample(D.COUNTABLE.map(x => x[1]), 3), m = r.pick(c.p < .4 ? [[A, B]] : [[A, B], [A, A, B], [A, B, B], [A, B, C]]), a = Array.from({length: L}, (_, i) => m[i % m.length]), n = m[L % m.length], h = 'Mi jön ezután a sorban?'; return pick(r, {h, say: [h], v: {t: 'seq', a: [...a, '?']}, sk: 'pattern'}, {e: n}, [A, B, C, ...r.sample(D.COUNTABLE.map(x => x[1]), 4)].map(e => ({e})), few(c)); };
+const pairN = (lo, hi0) => (r, c) => { const hi = top(c, hi0), ns = r.sample(Array.from({length: hi - lo + 1}, (_, i) => lo + i), Math.min(c.n <= 100 ? 3 : 4, hi - lo + 1)), h = 'Keresd meg a párokat!'; return {k: 'pair', h, say: [h], p: ns.map(n => [T(n, num(n)), {g: [r.pick(D.COUNTABLE)[1], n]}]), sk: 'pairN'}; };
+
+/* --- Kezdőknek: lecke, átrajzolás, közös számolás, „ugyanilyen” --- */
+const lessonD = d => d ? {k: 'lesson', h: 'Új szám!', say: [`Ez ${az(DNAME[d])} szám.`, `${cap(numA(d))} alma.`], l: String(d), v: {t: 'objs', e: '🍎', n: d}, sk: 'lesson'} : {k: 'lesson', h: 'Új szám!', say: ['Ez a nulla.', 'A nulla azt jelenti, hogy nincs semmi.'], l: '0', e: '🧺', sk: 'lesson'};
+const DNAME = ['nulla', 'egyes', 'kettes', 'hármas', 'négyes', 'ötös', 'hatos', 'hetes', 'nyolcas', 'kilences', 'tízes'];
+const TRACE = 'Rajzold át az ujjaddal!';
+const traceD = d => ({k: 'trace', h: TRACE, say: [TRACE, num(d)], l: String(d), ch: String(d), fin: [num(d)], sk: 'trace'});
+const trD = () => (r, c) => traceD(r.int(1, top(c, 10)));
+const tapOf = (n, w, e) => { const h = 'Koppints mindegyikre, és számoljuk meg!'; return {k: 'tap', h, say: [h], v: {t: 'objs', e, n}, a: n, fin: [num(n)], sk: 'tap'}; };
+const tapN = (lo, hi) => (r, c) => { const H = top(c, hi), [w, e] = r.pick(D.COUNTABLE); return tapOf(r.int(Math.min(lo, H), H), w, e); };
+const sameD = (hi, lo = 1) => (r, c) => { const n = r.int(lo, top(c, hi)), h = 'Keresd meg ugyanezt a számot!'; return pick(r, {h, say: [h], v: {t: 'big', s: String(n)}, fin: [num(n)], sk: 'sameD'}, T(n), r.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).map(x => T(x)), c.opts); };
+const sameN = (lo, hi) => (r, c) => { const [a, b] = r.sample(D.COUNTABLE.map(x => x[1]), 2), n = r.int(lo, hi), h = 'Melyik képen van ugyanennyi?'; return pick(r, {h, say: [h], v: {t: 'objs', e: a, n}, fin: [num(n)], sk: 'sameN'}, {g: [b, n]}, r.shuffle(c.n <= 40 ? [n + 2, n - 2, n + 3] : [n - 1, n + 1, n + 2, n - 2]).filter(x => x > 0).map(x => ({g: [b, x]})), few(c)); };
+const lessonS = s => ({k: 'lesson', h: 'Új forma!', say: [`Ez egy ${s}.`], l: s, v: {t: 'shape', s, col: Object.keys(SHAPES).indexOf(s)}, sk: 'lesson'});
 
 const COUNT_UNITS = [
- ['Három kis alma','🍎',[cnt(1,3),grp(1,3),shape(3),pattern(3)]],
- ['Öt ujjam van','✋',[cnt(1,5),grp(1,5),hearN(1,5),pattern(4)]],
- ['Számok hangja','👂',[hearN(1,5),pairN(1,5),cnt(2,5),most(1,5)]],
- ['Több vagy kevesebb','⚖️',[most(1,6),cnt(2,6),grp(2,6),pairN(1,6)]],
- ['Hetes csapat','🐞',[cnt(3,7),hearN(1,7),most(2,8),pattern(5)]],
- ['Szomszéd számok','🏘️',[nextN(1,7),hearN(2,8),cnt(4,8),between(0,7)]],
- ['Tízig számolok','🔟',[cnt(5,10),grp(3,10),pairN(3,9),most(3,10)]],
- ['Tízes toborzó','📣',[hearN(1,10),maxN(1,10),cnt(6,10),pairN(4,10)]],
- ['Formák földje','🔺',[shape(4),shape(6),pattern(5),maxN(1,10)]],
+ ['Három kis alma','🍎',[tapN(1,3),grp(1,3),sameD(3),hearN(1,3),cnt(1,3)],{nw:[1,2,3]}],
+ ['Öt ujjam van','✋',[tapN(2,5),grp(1,5),hearN(1,5),cnt(1,5),trD()],{nw:[4,5]}],
+ ['Számok hangja','👂',[hearN(1,5),shape(3),cnt(2,5),most(1,5),shape(3)],{nw:['kör','négyzet','háromszög'],S:1}],
+ ['Több vagy kevesebb','⚖️',[most(1,6),cnt(2,5),pattern(3),pairN(1,5)]],
+ ['Hetes csapat','🐞',[cnt(3,7),hearN(1,7),most(2,8),pattern(4)],{nw:[6,7]}],
+ ['Szomszéd számok','🏘️',[nextN(1,7),hearN(2,7),cnt(4,7),between(1,7),tapN(4,7)]],
+ ['Tízig számolok','🔟',[cnt(5,10),grp(3,10),pairN(3,10),hearN(4,10)],{nw:[8,9,10]}],
+ ['Tízes toborzó','📣',[hearN(1,10),maxN(1,10),cnt(6,10),pairN(4,10)],{nw:[0]}],
+ ['Formák földje','🔺',[shape(4),shape(6),pattern(5),maxN(1,10)],{nw:['téglalap','hatszög','ötszög'],S:1}],
  ['Sorakozó!','🚶',[ord(3,1,10),nextN(1,10),shape(5),hearN(3,10)]],
  ['Hiányzó számok','🕳️',[miss(1,1,10),between(1,10),ord(3,1,10),maxN(1,10)]],
  ['Krokodilszáj','🐊',[cmp(1,10),maxN(1,10),miss(1,1,10),most(5,12)]],
@@ -169,9 +190,13 @@ const COUNT_UNITS = [
 /* ===== MATEKVARÁZS ===== */
 const sayAdd = (a, b) => a <= 20 && b <= 20 ? [`Mennyi ${num(a)} meg ${num(b)}?`] : [`Mennyi ${num(a)},`, `meg ${num(b)}?`];
 const saySub = (a, b) => a <= 20 && b <= 20 ? [`Mennyi ${num(a)} mínusz ${num(b)}?`] : [`Mennyi ${num(a)},`, `mínusz ${num(b)}?`];
-const mq = (r, c, s, say, n, hi, v) => ans(r, c, {h: 'Mennyi az eredmény?', say, v: v || {t: 'expr', s: s + ' = ?'}, fin: [num(n)]}, n, 0, hi);
-const add = (lo, hi, pic) => (r, c) => { const n = r.int(Math.max(2, lo), grow(Math.max(2, lo), hi, c.p)), a = r.int(1, n - 1), b = n - a, e = r.pick(D.COUNTABLE)[1]; return {...mq(r, c, `${a} + ${b}`, sayAdd(a, b), n, hi, pic ? {t: 'sum', e, a, b, s: `${a} + ${b} = ?`} : 0), sk: 'add'}; };
-const sub = (lo, hi, pic) => (r, c) => { const a = r.int(Math.max(2, lo), grow(Math.max(2, lo), hi, c.p)), b = r.int(1, c.p < .5 ? Math.max(1, Math.ceil(a / 2)) : a), e = r.pick(D.COUNTABLE)[1]; return {...mq(r, c, `${a} − ${b}`, saySub(a, b), a - b, hi, pic ? {t: 'take', e, a, b, s: `${a} − ${b} = ?`} : 0), sk: 'sub'}; };
+const mq = (r, c, s, say, n, hi, v) => ans(r, c, {h: 'Mennyi az eredmény?', say, v: v || {t: 'expr', s: s + ' = ?'}, fin: [num(n)]}, n, c.max > 10 ? 0 : 1, hi);
+const add = (lo0, hi0, pic) => (r, c) => { const hi = Math.max(2, top(c, hi0)), lo = Math.min(Math.max(2, lo0), hi), n = r.int(lo, Math.min(hi, grow(lo, hi, c.p))), a = r.int(1, n - 1), b = n - a, e = r.pick(D.COUNTABLE)[1]; return {...mq(r, c, `${a} + ${b}`, sayAdd(a, b), n, hi, pic ? {t: 'sum', e, a, b, s: `${a} + ${b} = ?`} : 0), sk: 'add'}; };
+const sub = (lo0, hi0, pic) => (r, c) => { const hi = Math.max(2, top(c, hi0)), lo = Math.min(Math.max(2, lo0), hi), a = r.int(lo, Math.min(hi, grow(lo, hi, c.p))), b = r.int(1, c.max <= 10 ? a - 1 : c.p < .5 ? Math.max(1, Math.ceil(a / 2)) : a), e = r.pick(D.COUNTABLE)[1]; return {...mq(r, c, `${a} − ${b}`, saySub(a, b), a - b, hi, pic ? {t: 'take', e, a, b, s: `${a} − ${b} = ?`} : 0), sk: 'sub'}; };
+/* Kezdőknek: a válasz is kép, számjegy nem kell hozzá. */
+const addP = (lo, hi) => (r, c) => { const n = r.int(lo, grow(lo, hi, c.p)), a = r.int(1, n - 1), e = r.pick(D.COUNTABLE)[1]; return pick(r, {h: 'Mennyi lesz együtt?', say: ['Mennyi lesz együtt?', sayAdd(a, n - a)[0]], v: {t: 'sum', e, a, b: n - a, s: c.n > 20 ? `${a} + ${n - a} = ?` : ''}, fin: [num(n)], sk: 'addP'}, {g: [e, n]}, r.shuffle(c.n <= 20 ? [n + 2, n + 3, n - 2] : [n + 1, n - 1, n + 2]).filter(x => x > 0).map(x => ({g: [e, x]})), few(c)); };
+const subP = (lo, hi) => (r, c) => { const a = r.int(lo, grow(lo, hi, c.p)), b = r.int(1, a - 1), n = a - b, e = r.pick(D.COUNTABLE)[1]; return pick(r, {h: 'Mennyi marad?', say: ['Mennyi marad?', saySub(a, b)[0]], v: {t: 'take', e, a, b, s: `${a} − ${b} = ?`}, fin: [num(n)], sk: 'subP'}, {g: [e, n]}, r.shuffle([n + 1, n - 1, n + 2]).filter(x => x > 0).map(x => ({g: [e, x]})), few(c)); };
+const lessonM = s => s === '+' ? {k: 'lesson', h: 'Így rakjuk össze!', say: ['Egy alma meg egy alma, az két alma.', 'Ha azt mondom: meg, akkor összerakjuk őket.'], l: '+', v: {t: 'sum', e: '🍎', a: 1, b: 1, s: '1 + 1 = 2'}, sk: 'lesson'} : {k: 'lesson', h: 'Így veszünk el!', say: ['Volt három lufi. Egy elszállt. Maradt két lufi.', 'Ha azt mondom: mínusz, akkor elveszünk belőle.'], l: '−', v: {t: 'take', e: '🎈', a: 3, b: 1, s: '3 − 1 = 2'}, sk: 'lesson'};
 /* a és b feltétel szerint (átvitel, kétjegyű stb.) */
 const addIf = (A, B, ok) => (r, c) => { let a, b, g = 0; do { a = r.int(...A); b = r.int(...B); } while (!ok(a, b) && ++g < 500); return {...mq(r, c, `${a} + ${b}`, sayAdd(a, b), a + b, 1000), sk: 'addIf'}; };
 const subIf = (A, B, ok) => (r, c) => { let a, b, g = 0; do { a = r.int(...A); b = r.int(...B); } while ((!ok(a, b) || a < b) && ++g < 500); return {...mq(r, c, `${a} − ${b}`, saySub(a, b), a - b, 1000), sk: 'subIf'}; };
@@ -195,11 +220,11 @@ const wp = (kinds, hi) => (r, c) => { const k = r.pick(kinds), p = r.pick(D.PROB
 const mix2 = () => (r, c) => { const a = r.int(2, 6), b = r.int(2, 6), d = r.int(1, 10), minus = r.ch(.4) && a * b > d, n = minus ? a * b - d : a * b + d, h = 'Előbb szorozz, utána számolj tovább!'; return ans(r, c, {h, say: [h], v: {t: 'expr', s: `${a} · ${b} ${minus ? '−' : '+'} ${d} = ?`}, fin: [num(n)], sk: 'mix2'}, n, 0, 60); };
 const u = x => x % 10;
 const MATH_UNITS = [
- ['Első varázslat','🪄',[add(2,3,1),add(2,4,1),grp(1,4),cnt(1,5)]],
- ['Összebújó almák','🍎',[add(2,5,1),add(3,5,1),pairN(1,5),cnt(2,6)]],
- ['Elszálló lufik','🎈',[sub(2,4,1),sub(2,5,1),add(2,5,1),most(1,6)]],
- ['Meg és mínusz','➕',[add(2,5,1),sub(2,5,1),nextN(1,6),add(3,6,1)]],
- ['Hatos kocka','🎲',[add(3,7,1),add(4,7,1),sub(3,6,1),add(2,5)]],
+ ['Első varázslat','🪄',[addP(2,3),sameN(1,3),most(1,5),addP(2,4),grp(1,3)],{nw:['+']}],
+ ['Összebújó almák','🍎',[addP(2,5),add(2,3,1),sameN(1,5),add(2,4,1)]],
+ ['Elszálló lufik','🎈',[subP(2,4),subP(2,5),add(2,5,1),most(1,6)],{nw:['−']}],
+ ['Meg és mínusz','➕',[add(2,5,1),sub(2,5,1),addP(3,5),cnt(2,5)]],
+ ['Hatos kocka','🎲',[add(3,6,1),add(4,7,1),sub(3,6,1),nextN(1,6)]],
  ['Süti-szüret','🍪',[sub(3,7,1),sub(4,7,1),add(4,7,1),sub(2,5)]],
  ['Tízes terem','🏛️',[add(5,10,1),add(6,10,1),sub(4,8,1),add(3,6)]],
  ['Tízből elveszünk','🐭',[sub(5,10,1),sub(6,10,1),add(5,10,1),sub(3,6)]],
@@ -249,21 +274,34 @@ const MATH_UNITS = [
 
 /* ===== BETŰERDŐ (betűk → szótagok → szavak → mondatok → mesék) ===== */
 const LET = D.LETTERS, Lname = Object.fromEntries(LET.map(l => [l[0], l[1]])), LORD = LET.map(l => l[0]);
-const NEW = [['a','i','m'],['ó','l','t'],['e','s','p'],['á','k','n'],['é','r','v'],['o','h','d'],['ö','b','f'],['u','g','z'],['ő','sz','j'],['ú','cs','c'],['ü','gy','ny'],['í','zs','ű'],['ty','ly','dz','dzs']];
+const NEW = [['a','i','m','ó','l'],['t','e','s','p','á'],['k','n','é','r','v'],['o','h','d','ö','b'],['f','u','g','z','ő'],['sz','j','ú','cs','c'],['ü','gy','ny','í','zs'],['ű','ty','ly','dz','dzs']];
+const ABC_END = NEW.length * PER_UNIT;                         // eddig csak betűk: szótag és szó csak a teljes ábécé után jön
 const KNOWN = NEW.map((_, i) => NEW.slice(0, i + 1).flat());
-const known = c => KNOWN[Math.min(c.u, KNOWN.length - 1)];
+const known = c => c.got || KNOWN[Math.min(c.u, KNOWN.length - 1)];
+const alike = (a, b) => a === b || LONG[a] === b || NEAR[a] === b;
 const HARD = new Set('pizza,hamburger,szendvics,taxi,szaxofon,muffin,helikopter,mikroszkóp,cirkusz,film,roller,flamingó,avokádó,brokkoli,edzés,dzsip,stadion'.split(','));
 const plain = D.WORDS.filter(o => !HARD.has(o.w));
 const wl = (a, b) => plain.filter(o => len(o.w) >= a && len(o.w) <= b);
-const readable = c => { const k = new Set(known(c)); const p = plain.filter(o => tok(o.w).every(x => k.has(x))); return p; };
+const readable = c => { const k = new Set(known(c)); const p = plain.filter(o => tok(o.w).every(x => k.has(x))), s = p.filter(o => len(o.w) > 1 && len(o.w) <= 4); return c.u < 13 ? s : p; };
 const up = l => cap(l);
-const lesson = l => { const w = LET.find(x => x[0] === l), e = D.BY[w[2]] ? D.BY[w[2]].e : D.LETTER_EMOJI[w[2]]; return {k: 'lesson', h: 'Új betű!', say: [`Ez ${az(w[1])} betű.`, `${cap(w[1])}, mint ${w[2]}.`], l, w: w[2], e, sk: 'lesson'}; };
-const find = () => (r, c) => { const ls = c.nw && r.ch(.65) ? c.nw : known(c), l = r.pick(ls), small = c.p > .35 && r.ch(.6), f = x => T(small ? x : up(x)); const sim = [LONG[l], NEAR[l]].filter(x => x && LORD.includes(x)); return pick(r, {h: 'Melyik betűt hallod?', say: [`Keresd meg ${az(Lname[l])} betűt!`], ear: 1, sk: 'find'}, f(l), [...(c.p > .5 ? r.shuffle(sim) : []), ...r.shuffle(c.u < 3 ? LORD.slice(0, 12) : known(c))].filter(x => x !== l).map(f), c.opts); };
-const first = () => (r, c) => { const k = new Set(known(c)), nw = c.nw || []; const pool = plain.filter(o => k.has(tok(o.w)[0])); const hot = pool.filter(o => nw.includes(tok(o.w)[0])); const o = r.pick(hot.length && r.ch(.6) ? hot : pool), l = tok(o.w)[0], h = 'Melyik betűvel kezdődik?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, w: o.w}, sk: 'first'}, T(up(l)), r.shuffle([...k]).filter(x => x !== l && x !== LONG[l] && x !== NEAR[l]).map(x => T(up(x))), c.opts); };
-const starts = () => (r, c) => { const k = new Set(known(c)), ls = r.shuffle([...(c.nw || []), ...k]), l = ls.find(x => plain.some(o => tok(o.w)[0] === x)), o = r.pick(plain.filter(x => tok(x.w)[0] === l)); return pick(r, {h: `Melyik kezdődik ezzel: ${up(l)}?`, say: ['Melyik szó kezdődik ezzel a betűvel?', Lname[l]], v: {t: 'big', s: up(l)}, fin: [o.w], sk: 'starts'}, {...E(o), s: o.w}, r.shuffle(plain.filter(x => { const f = tok(x.w)[0]; return f !== l && f !== LONG[l] && f !== NEAR[l]; })).map(x => ({...E(x), s: x.w})), c.opts); };
-const cases = () => (r, c) => { const h = 'Keresd meg a nagybetűk kicsi párját!'; return {k: 'pair', h, say: [h], p: r.sample([...new Set([...(c.nw || []), ...r.shuffle(known(c))])].slice(0, 6), 4).map(l => [T(up(l), Lname[l]), T(l, Lname[l])]), sk: 'cases'}; };
-function sylls(r, c, n) { const k = known(c), V = k.filter(vowel), C = k.filter(x => !vowel(x) && x !== 'dz' && x !== 'dzs' && x !== 'ly' && x !== 'ty'), out = new Set(); for (let g = 0; g < 400 && out.size < n; g++) { const t = (c.p < .35 && C.length > 1) || r.ch(.5) ? r.pick(C) + r.pick(V) : r.ch(.5) ? r.pick(V) + r.pick(C) : r.pick(C) + r.pick(V) + r.pick(C); if (!RUDE.test(t)) out.add(t); } return [...out]; }
-const syl = () => (r, c) => { const s = sylls(r, c, 12), a = s[0], h = 'Melyik szótagot hallod?', swap = tok(a).map((x, i, t) => t.map((y, j) => j === i && LONG[y] && known(c).includes(LONG[y]) ? LONG[y] : y).join('')).filter(x => x !== a), rev = tok(a).slice().reverse().join(''); return pick(r, {h, say: [h, a], ear: 1, sk: 'syl'}, T(a), [...(c.p > .4 ? [...swap, rev] : []), ...s.slice(1)].filter(x => x !== a && !RUDE.test(x)).map(x => T(x)), c.opts); };
+const ANCH = l => { const w = LET.find(x => x[0] === l)[2]; return {w, e: D.BY[w] ? D.BY[w].e : D.LETTER_EMOJI[w]}; };   // a leckében tanult mintaszó
+const lesson = l => { const {w, e} = ANCH(l), nm = Lname[l]; return {k: 'lesson', h: 'Új betű!', say: [`Ez ${az(nm)} betű.`, `${cap(nm)}, mint ${w}.`], l, w, e, sk: 'lesson'}; };
+const isL = l => `Ez ${az(Lname[l])} betű.`;
+const traceL = (l, small) => ({k: 'trace', h: TRACE, say: [TRACE, isL(l)], l, ch: small ? l : up(l), fin: [Lname[l]], sk: 'trace'});
+const trL = () => (r, c) => traceL(r.pick(c.nw && r.ch(.7) ? c.nw : known(c)), c.u > 0 && r.ch(.5));
+const sameOf = (r, l, small, n) => { const f = x => T(small ? x : up(x)), h = 'Keresd meg ugyanezt a betűt!'; return pick(r, {h, say: [h], v: {t: 'big', s: small ? l : up(l)}, fin: [isL(l)], sk: 'sameL'}, f(l), r.shuffle(LORD.slice(0, 24)).filter(x => !alike(l, x)).map(f), n); };
+const sameL = () => (r, c) => sameOf(r, r.pick(c.nw && r.ch(.6) ? c.nw : known(c)), c.u > 1 && r.ch(.5), c.opts);
+const findOf = (r, c, l, n, small) => { const f = x => T(small ? x : up(x)), k = known(c), sim = c.u >= 5 && c.p > .5 ? r.shuffle([LONG[l], NEAR[l]].filter(x => x && k.includes(x))) : []; return pick(r, {h: 'Melyik betűt hallod?', say: [`Keresd meg ${az(Lname[l])} betűt!`], ear: 1, sk: 'find'}, f(l), [...[...sim, ...r.shuffle(k.filter(x => !alike(l, x)))].map(f), E(D.BY.csillag), E(D.BY.labda)], n); };
+const find = () => (r, c) => findOf(r, c, r.pick(c.nw && r.ch(.65) ? c.nw : known(c)), c.opts, c.u > 1 && c.p > .35 && r.ch(.6));
+const first = () => (r, c) => { const k = known(c), nw = c.nw || [], pool = c.u < 4 ? k.map(ANCH) : plain.filter(o => k.includes(tok(o.w)[0])), hot = pool.filter(o => nw.includes(tok(o.w)[0])), o = r.pick(hot.length && r.ch(.6) ? hot : pool), l = tok(o.w)[0], h = 'Melyik betűvel kezdődik?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, w: o.w}, fin: [isL(l)], sk: 'first'}, T(up(l)), r.shuffle(k).filter(x => !alike(l, x)).map(x => T(up(x))), c.opts); };
+const starts = () => (r, c) => { const k = known(c), has = l => tok(ANCH(l).w)[0] === l, hot = (c.nw || []).filter(has), l = r.pick(hot.length && r.ch(.6) ? hot : k.filter(has)), own = plain.filter(x => tok(x.w)[0] === l), o = !own.length || (c.u < 3 && r.ch(.6)) ? ANCH(l) : r.pick(own); return pick(r, {h: `Melyik kezdődik ezzel: ${up(l)}?`, say: ['Melyik szó kezdődik ezzel a betűvel?', Lname[l]], v: {t: 'big', s: up(l)}, fin: [o.w], sk: 'starts'}, {...E(o), s: o.w}, r.shuffle(plain.filter(x => !alike(l, tok(x.w)[0]))).map(x => ({...E(x), s: x.w})), c.opts); };
+const pairLP = () => (r, c) => { const h = 'Melyik betű melyik képhez tartozik?'; return {k: 'pair', h, say: [h], p: r.sample(known(c).slice(-9), 3).map(l => [T(up(l), Lname[l]), {...E(ANCH(l)), s: ANCH(l).w}]), sk: 'pairLP'}; };
+const cases = () => (r, c) => { const h = 'Keresd meg a nagybetűk kicsi párját!'; return {k: 'pair', h, say: [h], p: r.sample([...new Set([...(c.nw || []), ...r.shuffle(known(c))])].slice(0, 6), c.n <= 100 ? 3 : 4).map(l => [T(up(l), Lname[l]), T(l, Lname[l])]), sk: 'cases'}; };
+function sylls(r, c, n) { const k = known(c), V = k.filter(vowel), C = k.filter(x => !vowel(x) && x !== 'dz' && x !== 'dzs' && x !== 'ly' && x !== 'ty'), out = new Set(); for (let g = 0; g < 400 && out.size < n; g++) { const t = c.u < 10 || (c.p < .35 && C.length > 1) || r.ch(.5) ? r.pick(C) + r.pick(V) : r.ch(.5) ? r.pick(V) + r.pick(C) : r.pick(C) + r.pick(V) + r.pick(C); if (!RUDE.test(t)) out.add(t); } return [...out]; }
+const syl = () => (r, c) => { const s = sylls(r, c, 12), a = s[0], h = 'Melyik szótagot hallod?', swap = tok(a).map((x, i, t) => t.map((y, j) => j === i && LONG[y] && known(c).includes(LONG[y]) ? LONG[y] : y).join('')).filter(x => x !== a), rev = tok(a).slice().reverse().join(''); return pick(r, {h, say: [h, a], ear: 1, sk: 'syl'}, T(a), [...(c.u > 10 && c.p > .4 ? [...swap, rev] : []), ...s.slice(1)].filter(x => x !== a && !RUDE.test(x)).map(x => T(x)), c.opts); };
+/* Összeolvasás: a minta végig látszik, a betűk koppintásra megszólalnak, a végén elhangzik a szótag. */
+const GHOST = 'Rakd ki ugyanígy!';
+const blend = () => (r, c) => { const t = sylls(r, {...c, p: 0}, 1)[0], a = tok(t); return {k: 'build', h: GHOST, say: [GHOST, t], v: {t: 'ear'}, ghost: 1, tiles: noTrivial(r, a, a), a, names: 1, sep: '', fin: [t], sk: 'blend'}; };
 const pics = (r, o, n) => r.shuffle(D.WORDS.filter(far(o))).slice(0, n).map(E);
 const rdPic = (a, b) => (r, c) => { const pool = a ? wl(a, b) : readable(c); if (pool.length < 3) return syl()(r, c); const o = r.pick(pool), same = a && c.p > .5 ? r.shuffle(plain.filter(x => far(o)(x) && x.w[0] === o.w[0])).slice(0, 2).map(E) : []; const h = 'Olvasd el a szót! Melyik kép illik hozzá?'; return pick(r, {h, say: [h], v: {t: 'word', s: o.w}, help: [o.w], fin: [o.w], sk: 'rdPic'}, E(o), [...same, ...pics(r, o, 8)], c.opts); };
 const picRd = (a, b) => (r, c) => { let pool = a ? wl(a, b) : readable(c); if (pool.length < 4) { if (a) pool = plain; else return first()(r, c); } const o = r.pick(pool), h = 'Melyik szó illik a képhez?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, w: o.w}, fin: [o.w], sk: 'picRd'}, T(o.w), r.shuffle(pool.filter(x => x !== o)).map(x => T(x.w)), Math.min(c.opts, pool.length)); };
@@ -278,10 +316,14 @@ const yesNo = () => (r, c) => { const o = r.pick(plain.filter(x => x.sticker)), 
 const fillRd = () => (r, c) => { const f = r.pick(D.FILL), h = 'Olvasd el, és fejezd be a mondatot!'; return pick(r, {h, say: [h], v: {t: 'text', s: [f[0] + ' …']}, help: [f[0]], fin: [f[1]], sk: 'fillRd'}, Ts(f[1]), r.shuffle(f.slice(2)).map(Ts), 3); };
 const storyRd = (a, b) => (r, c) => { const S = D.STORIES.slice(a, b), s = r.pick(S), q = r.pick(s.q); return pick(r, {h: q[0], say: ['Olvasd el a mesét, és válaszolj!', q[0]], v: {t: 'story', s: s.t}, help: s.t, sk: 'storyRd'}, Ts(q[1]), r.shuffle(q.slice(2)).map(Ts), 3); };
 const riddleRd = () => (r, c) => { const [t, w] = r.pick(D.RIDDLES), o = D.BY[w], h = 'Olvasd el a találós kérdést!'; return pick(r, {h, say: [h], v: {t: 'text', s: [t]}, help: [t], fin: [w], sk: 'riddleRd'}, T(w), [...r.shuffle(plain.filter(x => x.g === o.g && x.sticker && far(o)(x))).slice(0, 1), ...r.shuffle(plain.filter(x => x.g !== o.g && far(o)(x))).slice(0, 5)].map(x => T(x.w)), c.opts); };
-const ABC = ['Az első betűk','Tó és ló','Eper és sapka','Lámpafény','Vonatfütty','Házikó','Ökörszem','Gomba és zebra','Őzike','Csigaház','Gyertyafény','Zsiráfnyak','Tyúkanyó'];
-const ABCI = ['🍎','🐴','🍓','💡','🚂','🏠','🐂','🍄','🦌','🐌','🕯️','🦒','🐔'];
+const ABC = [['Az első betűk','🍎'],['Eper és sapka','🍓'],['Vonatfütty','🚂'],['Ökörszem','🐂'],['Gomba és zebra','🍄'],['Csigaház','🐌'],['Gyertyafény','🕯️'],['Tyúkanyó','🐔']];
 const LETTER_UNITS = [
- ...NEW.map((nw, i) => [ABC[i], ABCI[i], i < 2 ? [find(), first(), starts(), cases(), syl()] : i < 5 ? [find(), first(), syl(), starts(), cases(), rdPic()] : [find(), syl(), rdPic(), first(), hearW(), picRd(), cases()], {nw}]),
+ ...NEW.map((nw, i) => [...ABC[i], [[sameL(), find(), trL(), starts()], [find(), sameL(), starts(), trL(), pairLP()], [find(), starts(), cases(), first(), pairLP(), trL()]][i] || [find(), first(), cases(), starts(), pairLP(), trL()], {nw}]),
+ ['Tó és ló','🐴',[blend(),syl(),blend(),find()]],
+ ['Lámpafény','💡',[syl(),blend(),first(),syl()]],
+ ['Házikó','🏠',[syl(),rdPic(),blend(),rdPic()]],
+ ['Őzike','🦌',[rdPic(),syl(),picRd(),hearW()]],
+ ['Zsiráfnyak','🦒',[rdPic(),picRd(),hearW(),pairWP(),syl()]],
  ['Rövid vagy hosszú?','📏',[hearW(3,5,1),hearW(3,5,1),rdPic(2,4),syl()]],
  ['Rövid szavak','🐾',[rdPic(2,4),picRd(2,4),hearW(2,4),pairWP(2,4)]],
  ['Hasonló betűk','👀',[hearW(3,5),find(),picRd(3,5),hearW(3,5,1)]],
@@ -324,21 +366,27 @@ const LETTER_UNITS = [
 /* ===== SZÓKIRAKÓ (szóépítés, helyesírás) ===== */
 const distr = (r, ls, n) => { const pool = [...new Set([...ls.map(l => LONG[l]), ...ls.map(l => NEAR[l]), ...r.shuffle(LORD.slice(0, 30))])].filter(x => x && !ls.includes(x) && x !== 'dz' && x !== 'dzs'); return r.shuffle(pool.slice(0, 8)).slice(0, n); };
 const noTrivial = (r, tiles, a) => { let t = r.shuffle(tiles); for (let i = 0; i < 6 && a.length > 1 && t.slice(0, a.length).join('|') === a.join('|'); i++) t = r.shuffle(tiles); while (a.length > 1 && t.slice(0, a.length).join('|') === a.join('|')) t = [...t.slice(1), t[0]]; return t; };
+/* Az első szavaknál a minta végig látszik, csak utána kell fejből. */
+const copy = (a, b) => (r, c) => { const o = r.pick(wl(a, b)), ls = tok(o.w); return {k: 'build', h: GHOST, say: [GHOST, o.w], v: {t: 'pic', e: o.e, w: o.w}, ghost: 1, tiles: noTrivial(r, ls, ls), a: ls, names: 1, sep: '', fin: [o.w], sk: 'copy'}; };
+const sameW = (a, b) => (r, c) => { const pool = wl(a, b), o = r.pick(pool), h = 'Keresd meg ugyanezt a szót!'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, w: o.w, s: o.w}, fin: [o.w], sk: 'sameW'}, T(o.w), r.shuffle(pool.filter(x => x !== o && x.w[0] !== o.w[0])).map(x => T(x.w)), c.opts); };
 const bld = (a, b, ex, dict) => (r, c) => { const o = r.pick(wl(a, b)), ls = tok(o.w), h = dict ? 'Hallgasd meg, és írd le a szót!' : 'Rakd ki a szót!'; return {k: 'build', h, say: [h, o.w], v: dict ? {t: 'ear'} : {t: 'pic', e: o.e, w: o.w}, tiles: noTrivial(r, [...ls, ...distr(r, ls, ex)], ls), a: ls, sep: '', fin: [o.w], ear: dict ? 1 : 0, sk: dict ? 'dict' : 'bld'}; };
-const missL = (a, b) => (r, c) => { const o = r.pick(wl(a, b)), t = tok(o.w), i = r.int(0, t.length - 1), h = 'Melyik betű hiányzik?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, s: t.map((x, j) => j === i ? '_' : x).join(' ')}, fin: [o.w], sk: 'missL'}, T(t[i]), [...(c.p > .4 ? [LONG[t[i]], NEAR[t[i]]] : []), ...r.shuffle(LORD.slice(0, 32))].filter(x => x && x !== t[i] && (c.p > .4 || x !== LONG[t[i]])).map(x => T(x)), c.opts); };
-const edge = last => (r, c) => { const o = r.pick(wl(2, c.n < 200 ? 5 : 8)), t = tok(o.w), l = last ? t[t.length - 1] : t[0], h = last ? 'Melyik betűre végződik?' : 'Melyik betűvel kezdődik?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, w: o.w}, fin: [o.w], sk: last ? 'last' : 'edge'}, T(l), r.shuffle(LORD.slice(0, 34)).filter(x => x !== l && x !== LONG[l] && x !== NEAR[l]).map(x => T(x)), c.opts); };
+const missL = (a, b) => (r, c) => { const o = r.pick(wl(a, b)), t = tok(o.w), i = r.int(0, t.length - 1), h = 'Melyik betű hiányzik?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, s: t.map((x, j) => j === i ? '_' : x).join(' ')}, fin: [o.w], sk: 'missL'}, T(t[i]), [...(c.p > .4 && c.n > 100 ? [LONG[t[i]], NEAR[t[i]]] : []), ...r.shuffle(LORD.slice(0, 32))].filter(x => x && x !== t[i] && (c.p > .4 && c.n > 100 || !alike(x, t[i]))).map(x => T(x)), c.opts); };
+const edge = last => (r, c) => { const end = o => { const t = tok(o.w); return last ? t[t.length - 1] : t[0]; }, o = r.pick(wl(2, c.n < 200 ? 5 : 8)), l = end(o), h = last ? 'Melyik betűre végződik?' : 'Melyik betűvel kezdődik?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e, w: o.w}, fin: [o.w], sk: last ? 'last' : 'edge'}, T(l), r.shuffle(LORD.slice(0, 34)).filter(x => x !== l && x !== LONG[l] && x !== NEAR[l]).map(x => T(x)), c.opts); };
 const sylB = (n, ex = 0) => (r, c) => { const o = r.pick(sylPool(n).filter(x => len(x.w) > 2 && new Set(syll(x.w)).size > 1)), s = syll(o.w), h = 'Rakd ki a szótagokat!'; const more = r.shuffle(sylPool([2, 3])).flatMap(x => syll(x.w)).filter(x => !s.includes(x)).slice(0, ex); return {k: 'build', h, say: [h, o.w], v: {t: 'pic', e: o.e, w: o.w}, tiles: noTrivial(r, [...s, ...more], s), a: s, sep: '', wide: 1, fin: [o.w], sk: 'sylB'}; };
 const spell = (a, b, vow) => (r, c) => { const o = r.pick(wl(a, b)), h = 'Hogyan írjuk helyesen?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e}, fin: [o.w], sk: 'spell'}, T(o.w), mutants(r, o.w, 5, vow).map(x => T(x)), c.opts); };
 const jly = () => (r, c) => { const [w, l] = r.pick(D.JLY), full = w.replace('_', l), h = 'Pontos jé, vagy elipszilon?'; return pick(r, {h, say: [h, full], v: {t: 'word', s: w}, fin: [full], sk: 'jly'}, T(l), [], 2, [T('j'), T('ly')]); };
 const sentB = (a, b) => (r, c) => { const s = r.pick(sents(a, b))[0], ws = s.replace(/\.$/, '').split(' '), h = 'Rakd sorba a szavakat!'; return {k: 'build', h, say: [h, s], tiles: noTrivial(r, ws, ws), a: ws, sep: ' ', wide: 1, dot: 1, fin: [s], sk: 'sentB'}; };
 const comp = () => (r, c) => { const [a, b] = r.pick(D.COMPOUNDS), full = a + b, h = 'Mi lesz, ha összerakod a két szót?'; return pick(r, {h, say: [h, a, b], v: {t: 'expr', s: `${a} + ${b}`}, fin: [full], sk: 'comp'}, T(full), [T(b + a), ...r.shuffle(D.COMPOUNDS.filter(x => x[0] !== a)).map(x => T(x[0] + x[1]))], 3); };
 const plur = bldMode => (r, c) => { const [s, m] = r.pick(D.PLURALS), h = 'Hogyan mondjuk, ha több van belőle?'; if (bldMode) { const t = tok(m); return {k: 'build', h, say: [h, s], v: {t: 'text', s: [`egy ${s}, sok …`]}, tiles: noTrivial(r, [...t, ...distr(r, t, 1)], t), a: t, sep: '', fin: [m], sk: 'plurB'}; } const st = m.slice(0, -2); return pick(r, {h, say: [h, s], v: {t: 'text', s: [`egy ${s}, sok …`]}, fin: [m], sk: 'plur'}, T(m), r.shuffle(['ak', 'ok', 'ek', 'ök', 'ák', 'ék', 'ik']).map(x => T(st + x)), 3); };
+const Es = o => ({e: o.e, w: o.w, s: o.w});
+const TWIN = plain.filter(o => plain.some(x => x !== o && tok(x.w)[0] === tok(o.w)[0]));
+const same1 = () => (r, c) => { const o = r.pick(TWIN), l = tok(o.w)[0], a = r.pick(plain.filter(x => x !== o && tok(x.w)[0] === l)), h = 'Melyik kezdődik ugyanazzal a hanggal?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e}, fin: [a.w], sk: 'same1'}, Es(a), r.shuffle(plain.filter(x => { const f = tok(x.w)[0]; return f !== l && f !== LONG[l] && f !== NEAR[l]; })).map(Es), c.opts); };
 const WORD_UNITS = [
- ['Kétbetűs kincsek','🐴',[missL(2,2),bld(2,2,1),edge(0),bld(2,3,0)]],
- ['Pici szavak','🐣',[bld(2,3,0),missL(2,3),edge(0),bld(2,3,1)]],
- ['Három betű','🐟',[missL(3,3),bld(3,3,0),bld(2,3,1),edge(0)]],
- ['Három meg egy','➕',[bld(3,3,1),missL(3,3),bld(3,3,1),edge(0)]],
- ['Mi az eleje?','🚪',[edge(0),bld(3,3,1),missL(3,4),bld(3,3,2)]],
+ ['Kétbetűs kincsek','🐴',[copy(2,2),sameW(2,3),copy(2,3),edge(0)]],
+ ['Pici szavak','🐣',[copy(2,3),bld(2,2,0),same1(),sameW(3,3)]],
+ ['Három betű','🐟',[bld(2,3,0),copy(3,3),missL(2,3),edge(0)]],
+ ['Három meg egy','➕',[bld(3,3,0),missL(3,3),bld(2,3,1),edge(0)]],
+ ['Mi az eleje?','🚪',[edge(0),bld(3,3,1),missL(3,4),bld(3,3,0)]],
  ['Ravasz betűk','🦊',[bld(3,3,2),missL(3,4),bld(3,4,1),edge(0)]],
  ['Négybetűs lyukak','🧀',[missL(4,4),bld(4,4,0),bld(3,4,1),edge(1)]],
  ['Mi a vége?','🏁',[edge(1),bld(4,4,1),missL(4,4),edge(1)]],
@@ -392,7 +440,6 @@ const EDIBLE = new Set(['gyümölcs', 'zöldség', 'étel']);
 const clash = (a, b) => a === b || (EDIBLE.has(a) && EDIBLE.has(b));
 const inCat = k => D.WORDS.filter(o => o.cat === k);
 const outCat = k => D.WORDS.filter(o => o.rawCat && !clash(o.rawCat, k) && o.cat);
-const Es = o => ({e: o.e, w: o.w, s: o.w});
 const vocab = gs => (r, c) => { const pool = D.WORDS.filter(o => gs.includes(o.g)), o = r.pick(pool), h = 'Hol látod ezt?'; return pick(r, {h, say: [h, o.w], ear: 1, sk: 'vocab'}, E(o), r.shuffle(pool.filter(far(o))).map(E), c.opts); };
 const catQ = ks => (r, c) => { const k = r.pick(ks), o = r.pick(inCat(k)); return pick(r, {h: CATQ[k], say: [CATQ[k]], fin: [o.w], sk: 'catQ'}, Es(o), r.shuffle(outCat(k)).map(Es), c.opts); };
 const odd = ks => (r, c) => { const k = r.pick(ks), bad = r.pick(outCat(k)), h = 'Melyik nem illik a többi közé?'; return pick(r, {h, say: [h], fin: [bad.w], sk: 'odd'}, Es(bad), r.shuffle(inCat(k)).map(Es), 4); };
@@ -406,7 +453,6 @@ const pairSyn = () => (r, c) => { const h = 'Melyik szavak jelentik ugyanazt?'; 
 const rhy = w => w.slice(-2);
 const rhyme = () => (r, c) => { const [x, y] = r.pick(D.RHYMES), h = 'Melyik szó rímel erre?'; return pick(r, {h, say: [h, x], v: {t: 'word', s: x}, fin: [y], sk: 'rhyme'}, Ts(y), r.shuffle(D.RHYMES.flat().filter(z => rhy(z) !== rhy(x) && rhy(z) !== rhy(y) && z.slice(-1) !== x.slice(-1))).map(Ts), c.opts); };
 const clap = (a, b) => (r, c) => { const o = r.pick(sylPool([1, 2, 3, 4, 5].filter(x => x >= a && x <= b))), n = nSyl(o.w), h = 'Tapsold el! Hány szótag?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e}, fin: [o.w], sk: 'clap', cut: syll(o.w).join('-')}, T(n), [], 4, [T(1), T(2), T(3), T(4)].concat(b > 4 ? [T(5)] : [])); };
-const same1 = () => (r, c) => { const o = r.pick(plain), l = tok(o.w)[0], pool = plain.filter(x => x !== o && tok(x.w)[0] === l); if (!pool.length) return catQ(['állat'])(r, c); const a = r.pick(pool), h = 'Melyik kezdődik ugyanazzal a hanggal?'; return pick(r, {h, say: [h, o.w], v: {t: 'pic', e: o.e}, fin: [a.w], sk: 'same1'}, Es(a), r.shuffle(plain.filter(x => { const f = tok(x.w)[0]; return f !== l && f !== LONG[l] && f !== NEAR[l]; })).map(Es), c.opts); };
 const fill = (a, b) => (r, c) => { const f = r.pick(D.FILL.slice(a, b)), h = 'Fejezd be a mondatot!'; return pick(r, {h, say: [h, f[0]], v: {t: 'text', s: [f[0] + ' …']}, fin: [f[1]], sk: 'fill'}, Ts(f[1]), r.shuffle(f.slice(2)).map(Ts), 3); };
 const story = (a, b) => (r, c) => { const s = r.pick(D.STORIES.slice(a, b)), q = r.pick(s.q); return pick(r, {h: q[0], say: [...s.t, q[0]], v: {t: 'story', s: s.t}, sk: 'story'}, Ts(q[1]), r.shuffle(q.slice(2)).map(Ts), 3); };
 const seqQ = kind => (r, c) => { const [L, h, h2] = kind === 'day' ? [D.DAYS, 'Melyik nap jön ez után?', 'Melyik nap van ez előtt?'] : kind === 'month' ? [D.MONTHS, 'Melyik hónap jön ez után?', 'Melyik hónap van ez előtt?'] : [D.SEASONS, 'Melyik évszak jön ez után?', 'Melyik évszak van ez előtt?'], back = c.p > .5 && r.ch(.4), i = r.int(0, L.length - 1), a = L[(i + (back ? L.length - 1 : 1)) % L.length]; return pick(r, {h: back ? h2 : h, say: [back ? h2 : h, L[i]], v: {t: 'word', s: L[i]}, fin: [a], sk: kind}, Ts(a), r.shuffle(L.filter(x => x !== L[i])).map(Ts), 3); };
@@ -417,7 +463,7 @@ const prov = () => (r, c) => { const [a, b] = r.pick(D.PROVERBS), h = 'Hogyan fo
 const pl = () => plur(0);
 const TALE_UNITS = [
  ['Tanyasi barátok','🐮',[vocab(['farm']),animal(),catQ(['állat']),vocab(['farm','forest'])]],
- ['Erdei ösvény','🌲',[vocab(['forest','nature']),animal(),catQ(['állat','jármű']),odd(['állat'])]],
+ ['Erdei ösvény','🌲',[vocab(['forest','nature']),animal(),catQ(['állat','jármű']),vocab(['wild'])]],
  ['Színes világ','🌈',[color(),vocab(['fruit','veg']),catQ(['gyümölcs','zöldség']),animal()]],
  ['Mi nem illik ide?','🧐',[odd(['állat','jármű']),odd(['ruha','étel']),color(),catQ(['ruha','étel'])]],
  ['Találd ki!','❓',[riddle(0,14),riddle(0,20),odd(['gyümölcs','állat']),vocab(['home','toys'])]],
@@ -483,7 +529,14 @@ TOPICS.treasure.units = Array.from({length: 50}, (_, i) => [ISLES[i % 10][0], IS
 
 const qId = q => [q.sk, q.say.join('~'), JSON.stringify(q.v || 0).replace(/"e":"[^"]*",?/g, ''), q.k === 'pick' ? oKey(q.o[q.a]) : JSON.stringify(q.a || q.p || q.l)].join('#');
 const sizeOf = n => (n <= 100 ? 6 : n <= 500 ? 7 : 8) + (n % 10 === 0 ? 2 : 0);
-const optsOf = n => n <= 60 ? 3 : 4;
+const optsOf = n => n <= 20 ? 2 : n <= 120 ? 3 : 4;
+/* Új betű / szám / forma: lecke → átrajzolás → ugyanilyen → keresd meg két kártya közül. */
+const INTRO = {
+ letters: (r, c, l) => [lesson(l), traceL(l), sameOf(r, l, false, 2), findOf(r, c, l, 2)],
+ count: (r, c, d) => c.S ? [lessonS(d), {...pick(r, {h: `Keresd meg a ${SHAPES[d][0]}!`, say: [`Keresd meg a ${SHAPES[d][0]}!`], sk: 'shape'}, {sh: d, col: r.int(0, 5)}, r.shuffle(Object.keys(SHAPES).slice(0, 3)).map(x => ({sh: x, col: r.int(0, 5)})), 2)}] : d ? [lessonD(d), traceD(d), tapOf(d, 'alma', '🍎'), sameD(d, d)(r, {...c, opts: 2})] : [lessonD(0), traceD(0)],
+ math: (r, c, s) => [lessonM(s)]
+};
+const AGAIN = {letters: (r, c, l) => [lesson(l), traceL(l, true)], count: (r, c, d) => c.S ? [lessonS(d)] : [lessonD(d)], math: (r, c, s) => [lessonM(s)]};
 const cache = new Map();
 
 /* Egy szint: ~70% az új tananyagból, ~30% ismétlés a korábbi egységekből. */
@@ -493,8 +546,11 @@ function level(topic, n, variant = 0) {
   if (cache.has(key)) return cache.get(key);
   const units = TOPICS[topic].units, u = Math.floor((n - 1) / PER_UNIT), pos = (n - 1) % PER_UNIT, p = pos / (PER_UNIT - 1);
   const r = rng(`${topic}:${n}:${variant}`), size = sizeOf(n), out = [], ids = new Set(), kinds = [];
-  const ctxOf = (ui, pp) => ({p: pp, u: ui, n, opts: optsOf(n), nw: topic === 'letters' && units[ui][3] ? units[ui][3].nw : null, kp: (topic === 'count' || topic === 'math') && n > 300 ? Math.min(.45, (n - 300) / 1200) : 0});
-  if (topic === 'letters' && units[u][3]) { const nw = units[u][3].nw; if (pos < nw.length * 2) out.push({...lesson(nw[pos % nw.length]), u}); }
+  const got = topic === 'letters' ? taught(LETTER_UNITS, n) : null, learned = taught(COUNT_UNITS, n), digits = learned.filter(x => typeof x === 'number');
+  const know = ui => topic === 'letters' ? {got: ui < u ? KNOWN[Math.min(ui, KNOWN.length - 1)] : got, nw: units[ui][3] ? units[ui][3].nw.filter(l => got.includes(l)) : null} : {max: digits.includes(0) ? Infinity : Math.max(...digits), shapes: learned.filter(x => typeof x === 'string')};
+  const ctxOf = (ui, pp) => ({p: pp, u: ui, n, opts: optsOf(n), ...know(ui), kp: (topic === 'count' || topic === 'math') && n > 300 ? Math.min(.45, (n - 300) / 1200) : 0});
+  const meta = units[u][3], put = q => { const id = qId(q); ids.add(id); out.push({...q, u, id}); };
+  if (meta) { const c = {...ctxOf(u, p), S: meta.S}, at = AT(u, meta.nw.length), now = meta.nw.filter((_, k) => at[k] === pos), before = meta.nw.filter((_, k) => at[k] === pos - 1); now.forEach(x => INTRO[topic](r, c, x).forEach(put)); if (!now.length) before.forEach(x => AGAIN[topic](r, c, x).forEach(put)); }
   const skills = r.shuffle(units[u][2]);
   for (let i = 0, si = 0; out.length < size && i < 200; i++) {
     const review = u > 0 && out.length % 3 === 1, ui = review ? Math.max(0, u - 1 - Math.floor(r.f() * r.f() * Math.min(u, 12))) : u;
@@ -507,18 +563,33 @@ function level(topic, n, variant = 0) {
   cache.set(key, out);
   return out;
 }
+const FREE = new Set(['lesson', 'trace', 'tap']);                // ezeket nem lehet elrontani
 /* Kincsvadászat és ugrópróba: a már ellenőrzött szintek feladataiból válogat. */
 function draw(r, topic, lo, hi, variant, ids) {
-  for (let g = 0; g < 30; g++) { const n = r.int(lo, hi), qs = level(topic, n, variant).filter(q => q.k !== 'lesson'), q = r.pick(qs); if (g > 25 || !ids.has(q.id)) { ids.add(q.id); return {...q, topic, lv: n}; } }
+  for (let g = 0; g < 30; g++) { const n = r.int(lo, hi), qs = level(topic, n, variant).filter(q => !FREE.has(q.k)), q = r.pick(qs); if (g > 25 || !ids.has(q.id)) { ids.add(q.id); return {...q, topic, lv: n}; } }
 }
-function treasure(n, variant) { const r = rng(`treasure:${n}:${variant}`), ids = new Set(), size = sizeOf(n); return Array.from({length: size}, (_, i) => draw(r, CORE[(i + n) % 5], Math.max(1, n - 15), n, variant, ids)); }
-function exam(topic, unit, seed) { const r = rng(`exam:${topic}:${unit}:${seed}`), ids = new Set(), hi = unit * PER_UNIT, v = seed % VARIANTS; return Array.from({length: 8}, (_, i) => draw(r, topic === 'treasure' ? CORE[i % 5] : topic, Math.max(1, hi - (i < 3 ? 60 : 20)), hi, v, ids)); }
+/* A szavak a teljes ábécé után kezdődnek, ezért a vegyes szintekben is csak onnantól, elölről jönnek. */
+const mixed = n => n > ABC_END ? CORE : CORE.filter(t => t !== 'words');
+function blendDraw(r, i, lo, hi, v, ids) { const M = mixed(lo), t = M[i % M.length], d = t === 'words' ? ABC_END : 0; return draw(r, t, Math.max(1, lo - d), Math.max(1, hi - d), v, ids); }
+function treasure(n, variant) { const r = rng(`treasure:${n}:${variant}`), ids = new Set(), size = sizeOf(n); return Array.from({length: size}, (_, i) => blendDraw(r, i + n, Math.max(1, n - 15), n, variant, ids)); }
+function exam(topic, unit, seed) { const r = rng(`exam:${topic}:${unit}:${seed}`), ids = new Set(), hi = unit * PER_UNIT, v = seed % VARIANTS; return Array.from({length: 8}, (_, i) => { const lo = Math.max(1, hi - (i < 3 ? 60 : 20)); return topic === 'treasure' ? blendDraw(r, i, lo, hi, v, ids) : draw(r, topic, lo, hi, v, ids); }); }
 
 /* Minden elhangzó mondat egy kérdésben */
-function clipsOf(q) { const s = [...(q.say || []), ...(q.fin || []), ...(q.help || [])]; (q.o || []).forEach(o => o.s && s.push(o.s)); (q.p || []).forEach(p => p.forEach(o => o.s && s.push(o.s))); return s; }
+const ISIT = 'Ez itt:', LSK = new Set(['find', 'sameL', 'first', 'missL', 'edge', 'last']);
+function nameOf(q, o) {
+  if (o.w) return [ISIT, o.w]; if (o.s) return [ISIT, o.s]; if (o.g) return [ISIT, num(o.g[1])]; if (o.sh) return [`Ez egy ${o.sh}.`];
+  const t = String(o.t || ''), l = t.toLowerCase();
+  if (LSK.has(q.sk) && Lname[l]) return [isL(l)];
+  if (/^\d+$/.test(t) && Number(t) <= 20) return [ISIT, num(Number(t))];
+  return D.BY[l] ? [ISIT, D.BY[l].w] : [];
+}
+/* Aki nem tud olvasni, annak a szöveges válaszokat is felolvassuk, sorban, kiemelve. */
+const reads = (q, n) => q.k === 'pick' && n <= 600 && !['fillRd', 'storyRd'].includes(q.sk) && q.o.every(o => o.s) && (q.o.every(o => o.t !== undefined) || (n <= 260 && (q.sk === 'starts' || q.sk === 'same1')));
+const tileClip = (q, t) => q.names ? Lname[t.toLowerCase()] : q.sk === 'seqB' ? t : null;
+function clipsOf(q) { const s = [...(q.say || []), ...(q.fin || []), ...(q.help || [])]; if (q.k === 'pick') q.o.forEach(o => s.push(...nameOf(q, o))); if (q.k === 'build') q.tiles.forEach(t => { const c = tileClip(q, t); if (c) s.push(c); }); (q.o || []).forEach(o => o.s && s.push(o.s)); (q.p || []).forEach(p => p.forEach(o => o.s && s.push(o.s))); return s; }
 /* A hangfájl neve a szövegből számolt ujjlenyomat (cyrb53). */
 function clipId(str) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
 
-root.KL = {LEVELS, PER_UNIT, VARIANTS, TOPICS, CORE, level, exam, clipsOf, clipId, num, numA, tok, syll, timeTxt, rng, oKey, SHAPES};
+root.KL = {ABC_END, nameOf, reads, tileClip, FREE, taught: n => ({letters: taught(LETTER_UNITS, n), count: taught(COUNT_UNITS, n)}), LEVELS, PER_UNIT, VARIANTS, TOPICS, CORE, level, exam, clipsOf, clipId, num, numA, tok, syll, timeTxt, rng, oKey, SHAPES};
 if (typeof module !== 'undefined') module.exports = root.KL;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
